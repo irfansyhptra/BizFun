@@ -1,0 +1,11 @@
+# Migration artifacts
+backups/
+logs/
+dist/
+*.log
+
+# Environment files
+.env
+
+# Node modules (if any)
+node_modules/
