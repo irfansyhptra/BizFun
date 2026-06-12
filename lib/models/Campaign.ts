@@ -37,7 +37,7 @@ export interface ICampaign extends Document {
     };
     activities: Array<{
         /** New BizFun milestone values */
-        milestone: "Planning" | "Launch" | "Operation" | "Completion" | "Persiapan" | "Penanaman" | "Pemeliharaan" | "Panen";
+        milestone: "Planning" | "Launch" | "Operation" | "Completion" | "Persiapan" | "Penanaman" | "Pemeliharaan" | "Panen" | "Persiapan Usaha" | "Pengadaan Bahan" | "Produksi" | "Branding dan Kemasan" | "Pemasaran" | "Distribusi" | "Penjualan" | "Evaluasi Usaha";
         name: string;
         description: string;
         startDate: Date;
@@ -50,7 +50,7 @@ export interface ICampaign extends Document {
             unitPrice: number;
             total: number;
             /** Expanded cost types for BizFun */
-            costType: "Material" | "Service" | "Operational" | "Logistics" | "Marketing" | "Technology" | "Jasa" | "Operasional" | "Logistik";
+            costType: "Material" | "Service" | "Operational" | "Logistics" | "Marketing" | "Technology" | "Jasa" | "Operasional" | "Logistik" | "Bahan baku" | "Produksi" | "Tenaga kerja" | "Branding" | "Pemasaran" | "Peralatan" | "Lainnya";
         }>;
         proofRequirement?: string;
         isCompleted: boolean;
@@ -68,7 +68,7 @@ const ItemSchema: Schema = new Schema({
     // New BizFun cost types + legacy values for backward compatibility
     costType: {
         type: String,
-        enum: ["Material", "Service", "Operational", "Logistics", "Marketing", "Technology", "Jasa", "Operasional", "Logistik"],
+        enum: ["Material", "Service", "Operational", "Logistics", "Marketing", "Technology", "Jasa", "Operasional", "Logistik", "Bahan baku", "Produksi", "Tenaga kerja", "Branding", "Pemasaran", "Peralatan", "Lainnya"],
         required: true
     },
 });
@@ -122,7 +122,7 @@ const CampaignSchema: Schema = new Schema({
         // New BizFun milestones + legacy values for backward compatibility
         milestone: {
             type: String,
-            enum: ["Planning", "Launch", "Operation", "Completion", "Persiapan", "Penanaman", "Pemeliharaan", "Panen"],
+            enum: ["Planning", "Launch", "Operation", "Completion", "Persiapan", "Penanaman", "Pemeliharaan", "Panen", "Persiapan Usaha", "Pengadaan Bahan", "Produksi", "Branding dan Kemasan", "Pemasaran", "Distribusi", "Penjualan", "Evaluasi Usaha"],
             required: true
         },
         name: { type: String, required: true },
@@ -146,4 +146,8 @@ CampaignSchema.index(
     { name: "campaign_text_index", weights: { title: 10, businessCategory: 5, description: 1 } }
 );
 
-export const Campaign: Model<ICampaign> = mongoose.models.Campaign || mongoose.model<ICampaign>("Campaign", CampaignSchema);
+if (process.env.NODE_ENV === "development" && mongoose.models.Campaign) {
+    delete mongoose.models.Campaign;
+}
+
+export const Campaign: Model<ICampaign> = mongoose.model<ICampaign>("Campaign", CampaignSchema);

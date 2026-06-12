@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useCart } from "@/components/CartContext";
+import { getStoredProfile, logoutAndRedirect } from "@/lib/auth/client";
 
 type Product = {
   _id: string;
@@ -40,27 +41,21 @@ type WindowWithSnap = Window & typeof globalThis & {
   };
 };
 
-const CATEGORIES = ["Semua Produk", "Sayur Organik", "Buah Tropis", "Gandum & Biji", "Rempah & Bumbu", "Lainnya"];
+const CATEGORIES = ["Semua Produk", "Kuliner", "Fashion", "Kerajinan", "Jasa", "Retail", "Teknologi", "Kecantikan", "Kesehatan", "Perlengkapan Rumah", "Edukasi", "Lainnya"];
 const fmt = (n: number) => new Intl.NumberFormat("id-ID").format(n);
 const SHIPPING_FEE = 15000;
+const MIDTRANS_MAX_GROSS_AMOUNT = 99_999_999_999;
 const DEFAULT_PROFILE: Profile = {
-  name: "Pelanggan",
-  email: "pelanggan@freshchain.id",
-  phone: "081234567890",
-  address: "Jl. Merdeka No. 123, Kecamatan Sukamaju, Kota Jakarta Selatan, 12345",
+  name: "",
+  email: "",
+  phone: "",
+  address: "",
 };
 
 const readStoredProfile = (): Profile => {
   if (typeof window === "undefined") return DEFAULT_PROFILE;
 
-  const savedProfile = localStorage.getItem("freshchain_profile");
-  if (!savedProfile) return DEFAULT_PROFILE;
-
-  try {
-    return { ...DEFAULT_PROFILE, ...JSON.parse(savedProfile) };
-  } catch {
-    return DEFAULT_PROFILE;
-  }
+  return { ...DEFAULT_PROFILE, ...getStoredProfile() };
 };
 
 export default function MarketplacePage() {
@@ -76,6 +71,10 @@ export default function MarketplacePage() {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [userProfile] = useState<Profile>(readStoredProfile);
   const [shippingAddress, setShippingAddress] = useState(() => readStoredProfile().address);
+  const cartGrandTotal = cartTotal + SHIPPING_FEE;
+  const isCartOverMidtransLimit = cartGrandTotal > MIDTRANS_MAX_GROSS_AMOUNT;
+  const selectedOrderTotal = selectedProduct ? selectedProduct.price * orderQuantity + SHIPPING_FEE : 0;
+  const isSelectedOrderOverMidtransLimit = selectedOrderTotal > MIDTRANS_MAX_GROSS_AMOUNT;
 
   const fetchProducts = useCallback(async () => {
     setLoadingProducts(true);
@@ -101,6 +100,13 @@ export default function MarketplacePage() {
   ) => {
     if (items.length === 0) return alert("Keranjang masih kosong");
     if (!shippingAddress.trim()) return alert("Mohon isi alamat pengiriman dengan lengkap");
+    const selectedTotal = items.reduce((total, checkoutItem) => {
+      const product = products.find((item) => item._id === checkoutItem.productId);
+      return total + (product?.price || 0) * checkoutItem.quantity;
+    }, 0) + SHIPPING_FEE;
+    if (selectedTotal > MIDTRANS_MAX_GROSS_AMOUNT) {
+      return alert(`Total pembayaran melebihi batas Midtrans Rp ${fmt(MIDTRANS_MAX_GROSS_AMOUNT)}. Kurangi jumlah produk atau hubungi admin untuk pembayaran manual.`);
+    }
     const snap = (window as WindowWithSnap).snap;
     if (!snap) return alert("Midtrans Snap belum siap. Coba beberapa detik lagi.");
 
@@ -182,7 +188,7 @@ export default function MarketplacePage() {
               <span className="material-symbols-outlined text-slate-400 text-[18px]">search</span>
               <input 
                 type="text" 
-                placeholder="Cari sayur & buah organik..." 
+                placeholder="Cari produk atau layanan UMKM..." 
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 className="bg-transparent border-none outline-none text-sm text-blue-dark w-48 ml-2 placeholder:text-slate-400 focus:outline-none"
@@ -220,6 +226,15 @@ export default function MarketplacePage() {
                 className="w-full h-full object-cover"
               />
             </Link>
+            <button
+              onClick={logoutAndRedirect}
+              aria-label="Keluar"
+              title="Keluar"
+              className="inline-flex items-center justify-center sm:justify-start gap-1.5 w-10 sm:w-auto h-10 sm:h-auto text-sm font-semibold text-slate-500 hover:text-rose-600 bg-white border border-slate-200/70 sm:px-4 sm:py-2.5 rounded-xl hover:bg-rose-50 hover:border-rose-100 transition-colors shadow-sm"
+            >
+              <span className="material-symbols-outlined text-[18px]">logout</span>
+              <span className="hidden sm:inline">Keluar</span>
+            </button>
           </div>
         </div>
       </header>
@@ -233,9 +248,9 @@ export default function MarketplacePage() {
           <section className="mb-8">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
               <div>
-                <h1 className="text-2xl sm:text-2xl md:text-3xl md:text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-blue-dark font-plus mb-2">The Fresh Market</h1>
+                <h1 className="text-2xl sm:text-2xl md:text-3xl md:text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-blue-dark font-plus mb-2">BizFun Marketplace</h1>
                 <p className="text-slate-500 text-sm max-w-lg leading-relaxed">
-                  Akses langsung ke hasil penyelesaian organik dari pengusaha lokal. Transparan, segar, dan tertelusur melalui sistem traceability berbasis database.
+                  Temukan produk dan layanan UMKM lokal dari berbagai kategori bisnis. Transparan, mudah diakses, dan terhubung dengan ekosistem BizFun.
                 </p>
               </div>
               <button className="flex items-center gap-2 bg-white border border-slate-200 px-4 py-2.5 rounded-xl text-sm font-semibold text-blue-dark hover:bg-slate-50 transition-colors shadow-sm whitespace-nowrap">
@@ -275,7 +290,7 @@ export default function MarketplacePage() {
               <p className="text-slate-400 text-sm">Produk dari pengusaha lokal akan segera tersedia di sini.</p>
             </div>
           ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
             {products.map(p => (
               <div key={p._id} className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-3 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_40px_rgb(16,185,129,0.1)] hover:-translate-y-1 transition-all duration-300 flex flex-col group cursor-pointer h-full">
                 <div className="relative h-48 w-full rounded-2xl overflow-hidden mb-4 bg-slate-100">
@@ -296,17 +311,17 @@ export default function MarketplacePage() {
                   )}
                 </div>
                 <div className="px-3 pb-3 flex flex-col flex-1 h-full">
-                  <div className="flex justify-between items-start mb-2">
-                    <div>
-                      <h3 className="text-lg font-bold text-blue-dark leading-tight group-hover:text-blue-main transition-colors">{p.name}</h3>
-                      <p className="text-xs text-slate-400 mt-0.5 flex items-center gap-1">
-                        <span className="material-symbols-outlined text-[12px]">location_on</span>
-                        {p.farmerLocation}
+                  <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,9.5rem)] gap-3 items-start mb-2">
+                    <div className="min-w-0">
+                      <h3 className="text-lg font-bold text-blue-dark leading-tight group-hover:text-blue-main transition-colors line-clamp-2 break-words">{p.name}</h3>
+                      <p className="text-xs text-slate-400 mt-0.5 flex items-center gap-1 min-w-0">
+                        <span className="material-symbols-outlined text-[12px] shrink-0">location_on</span>
+                        <span className="truncate">{p.farmerLocation}</span>
                       </p>
                     </div>
-                    <div className="text-right flex-shrink-0 ml-2">
-                      <span className="block text-lg font-extrabold text-blue-main">Rp {fmt(p.price)}</span>
-                      <span className="text-[10px] text-slate-400">per {p.unit}</span>
+                    <div className="text-right min-w-0">
+                      <span title={`Rp ${fmt(p.price)}`} className="block text-base font-extrabold text-blue-main truncate">Rp {fmt(p.price)}</span>
+                      <span className="block text-[10px] text-slate-400 truncate">per {p.unit}</span>
                     </div>
                   </div>
                   <div className="mt-auto pt-4 flex items-center justify-between border-t border-slate-100">
@@ -396,19 +411,24 @@ export default function MarketplacePage() {
               </div>
               <div className="flex justify-between text-lg mt-2 pt-2 border-t border-slate-100">
                 <span className="font-bold text-blue-dark">Total</span>
-                <span className="font-extrabold text-blue-main">Rp {fmt(cartTotal + SHIPPING_FEE)}</span>
+                <span className={`font-extrabold ${isCartOverMidtransLimit ? "text-rose-600" : "text-blue-main"}`}>Rp {fmt(cartGrandTotal)}</span>
               </div>
+              {isCartOverMidtransLimit && (
+                <p className="text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">
+                  Total melebihi batas pembayaran Midtrans Rp {fmt(MIDTRANS_MAX_GROSS_AMOUNT)}.
+                </p>
+              )}
             </div>
 
             <button 
-              disabled={checkoutLoading || !cartSessionId}
+              disabled={checkoutLoading || !cartSessionId || isCartOverMidtransLimit}
               onClick={() => startMarketplaceCheckout(
                 cartItems.map((item) => ({ productId: String(item.id), quantity: item.quantity })),
                 { clearLocalCartOnSuccess: true, cartSessionId }
               )}
-              className="w-full bg-gradient-to-r from-blue-main to-[#10B981] text-white font-bold py-3.5 rounded-xl shadow-lg shadow-blue-main/20 hover:opacity-90 active:scale-95 transition-all text-sm flex justify-center items-center gap-2"
+              className="w-full bg-gradient-to-r from-blue-main to-[#10B981] text-white font-bold py-3.5 rounded-xl shadow-lg shadow-blue-main/20 hover:opacity-90 active:scale-95 transition-all text-sm flex justify-center items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {checkoutLoading ? 'Memproses...' : 'Bayar Sekarang'}
+              {checkoutLoading ? 'Memproses...' : isCartOverMidtransLimit ? 'Total Melebihi Limit' : 'Bayar Sekarang'}
               <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
             </button>
             </>
@@ -478,8 +498,13 @@ export default function MarketplacePage() {
                 </div>
                 <div className="flex justify-between pt-3 border-t border-slate-200 mt-2 font-bold text-lg text-blue-dark">
                   <span>Total Tagihan</span>
-                  <span>Rp {fmt((selectedProduct.price * orderQuantity) + SHIPPING_FEE)}</span>
+                  <span className={isSelectedOrderOverMidtransLimit ? "text-rose-600" : ""}>Rp {fmt(selectedOrderTotal)}</span>
                 </div>
+                {isSelectedOrderOverMidtransLimit && (
+                  <p className="text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">
+                    Total tagihan melebihi batas pembayaran Midtrans Rp {fmt(MIDTRANS_MAX_GROSS_AMOUNT)}.
+                  </p>
+                )}
               </div>
             </div>
             
@@ -498,14 +523,14 @@ export default function MarketplacePage() {
                 Masuk Keranjang
               </button>
               <button 
-                disabled={checkoutLoading}
+                disabled={checkoutLoading || isSelectedOrderOverMidtransLimit}
                 onClick={() => startMarketplaceCheckout(
                   [{ productId: selectedProduct._id, quantity: orderQuantity }],
                   { clearLocalCartOnSuccess: false }
                 )}
-                className="flex-1 py-3 px-4 bg-blue-main text-white font-bold rounded-xl hover:bg-blue-600 transition-colors shadow-md flex items-center justify-center gap-2"
+                className="flex-1 py-3 px-4 bg-blue-main text-white font-bold rounded-xl hover:bg-blue-600 transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {checkoutLoading ? 'Memproses...' : 'Bayar Sekarang'}
+                {checkoutLoading ? 'Memproses...' : isSelectedOrderOverMidtransLimit ? 'Total Melebihi Limit' : 'Bayar Sekarang'}
               </button>
             </div>
           </div>

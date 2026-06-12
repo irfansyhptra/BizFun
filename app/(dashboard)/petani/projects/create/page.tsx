@@ -8,7 +8,7 @@ export default function CreateProjectPage() {
     const [currentStep, setCurrentStep] = useState(1);
     const [milestones, setMilestones] = useState([
         { id: 1, title: "Milestone 1: Persiapan Tempat Usaha & Benih", estimate: "Rp 15.000.000", req: true },
-        { id: 2, title: "Milestone 2: Penanaman & Sistem Irigasi", estimate: "Rp 25.000.000", req: false }
+        { id: 2, title: "Milestone 2: Produksi & Operasional", estimate: "Rp 25.000.000", req: false }
     ]);
 
     const handleNextStep = () => {
@@ -163,7 +163,7 @@ export default function CreateProjectPage() {
                                         <input className={styles.input} type="text" defaultValue="Budidaya Cabe Rawit Organik Tempat Usaha Gambut" />
                                     </div>
                                     <div className={styles.inputGroup}>
-                                        <label className={styles.label}>Komoditas</label>
+                                        <label className={styles.label}>Produk / Layanan UMKM</label>
                                         <select className={styles.input}>
                                             <option>Cabe Rawit</option>
                                             <option>Padi Organik</option>
@@ -171,7 +171,7 @@ export default function CreateProjectPage() {
                                         </select>
                                     </div>
                                     <div className={styles.inputGroup}>
-                                        <label className={styles.label}>Luas Tempat Usaha (Hektar)</label>
+                                        <label className={styles.label}>Kapasitas / Skala Usaha</label>
                                         <input className={styles.input} type="number" placeholder="0.0" />
                                     </div>
                                     <div className={`${styles.inputGroup} ${styles.colSpan2}`}>

@@ -3,10 +3,11 @@
 import React, { useEffect, useState, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { getStoredProfile } from "@/lib/auth/client";
 
 type ProductStatus = "Aktif" | "Habis" | "Ditarik";
-type ProductCategory = "Sayur Organik" | "Buah Tropis" | "Gandum & Biji" | "Rempah & Bumbu" | "Lainnya";
-type ProductUnit = "kg" | "gram" | "ikat" | "buah" | "liter" | "karung";
+type ProductCategory = "Kuliner" | "Fashion" | "Kerajinan" | "Jasa" | "Retail" | "Teknologi" | "Kecantikan" | "Kesehatan" | "Perlengkapan Rumah" | "Edukasi" | "Sayur Organik" | "Buah Tropis" | "Gandum & Biji" | "Rempah & Bumbu" | "Lainnya";
+type ProductUnit = "pcs" | "paket" | "box" | "set" | "botol" | "porsi" | "lusin" | "meter" | "jam" | "jasa" | "kg" | "gram" | "ikat" | "buah" | "liter" | "karung";
 
 type Product = {
   _id: string;
@@ -26,8 +27,21 @@ type Product = {
 
 type Stats = { total: number; active: number; habis: number };
 
-const CATEGORIES: ProductCategory[] = ["Sayur Organik", "Buah Tropis", "Gandum & Biji", "Rempah & Bumbu", "Lainnya"];
-const UNITS: ProductUnit[] = ["kg", "gram", "ikat", "buah", "liter", "karung"];
+const CATEGORIES: ProductCategory[] = ["Kuliner", "Fashion", "Kerajinan", "Jasa", "Retail", "Teknologi", "Kecantikan", "Kesehatan", "Perlengkapan Rumah", "Edukasi", "Lainnya"];
+const UNITS: Array<{ value: ProductUnit; label: string }> = [
+  { value: "pcs", label: "Pcs / unit" },
+  { value: "paket", label: "Paket" },
+  { value: "box", label: "Box / dus" },
+  { value: "set", label: "Set" },
+  { value: "botol", label: "Botol" },
+  { value: "porsi", label: "Porsi" },
+  { value: "lusin", label: "Lusin" },
+  { value: "meter", label: "Meter" },
+  { value: "jam", label: "Jam layanan" },
+  { value: "jasa", label: "Jasa" },
+  { value: "kg", label: "Kg" },
+  { value: "liter", label: "Liter" },
+];
 const STATUS_CFG: Record<ProductStatus, { label: string; cls: string }> = {
   Aktif: { label: "Aktif", cls: "bg-blue-100 text-blue-700" },
   Habis: { label: "Stok Habis", cls: "bg-amber-100 text-amber-700" },
@@ -35,9 +49,9 @@ const STATUS_CFG: Record<ProductStatus, { label: string; cls: string }> = {
 };
 const fmt = (n: number) => new Intl.NumberFormat("id-ID").format(n);
 
-const EMPTY_FORM = { name: "", description: "", price: "", stock: "", unit: "kg" as ProductUnit, category: "Sayur Organik" as ProductCategory, badge: "", imageUrl: "" };
+const EMPTY_FORM = { name: "", description: "", price: "", stock: "", unit: "pcs" as ProductUnit, category: "Kuliner" as ProductCategory, badge: "", imageUrl: "" };
 
-export default function PetaniMarketplacePage() {
+export default function UmkmMarketplacePage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [stats, setStats] = useState<Stats>({ total: 0, active: 0, habis: 0 });
   const [loading, setLoading] = useState(true);
@@ -60,7 +74,9 @@ export default function PetaniMarketplacePage() {
 
   const fetchProducts = useCallback(async () => {
     try {
-      const res = await fetch("/api/umkm/marketplace");
+      const ownerId = getStoredProfile()?.id;
+      const query = ownerId ? `?ownerId=${encodeURIComponent(ownerId)}` : "";
+      const res = await fetch(`/api/umkm/marketplace${query}`);
       const json = await res.json();
       if (json.success) {
         setProducts(json.data);
@@ -100,7 +116,7 @@ export default function PetaniMarketplacePage() {
     if (!form.name || !form.price || !form.stock) { showToast("Nama, harga, dan stok wajib diisi", "err"); return; }
     setSaving(true);
     try {
-      const payload = { ...form, price: Number(form.price), stock: Number(form.stock) };
+      const payload = { ...form, ownerId: getStoredProfile()?.id, price: Number(form.price), stock: Number(form.stock) };
       const url = editId ? `/api/umkm/marketplace/${editId}` : "/api/umkm/marketplace";
       const method = editId ? "PUT" : "POST";
       const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -119,7 +135,9 @@ export default function PetaniMarketplacePage() {
     setLoadingOrders(true);
     setProductOrders([]);
     try {
-      const res = await fetch("/api/umkm/marketplace/orders");
+      const ownerId = getStoredProfile()?.id;
+      const query = ownerId ? `?ownerId=${encodeURIComponent(ownerId)}` : "";
+      const res = await fetch(`/api/umkm/marketplace/orders${query}`);
       const json = await res.json();
       if (json.success) {
         const relevant = json.data.filter((txn: any) => 
@@ -200,7 +218,7 @@ export default function PetaniMarketplacePage() {
             <span className="material-symbols-outlined text-blue-main">storefront</span>
             Marketplace Saya
           </h1>
-          <p className="text-sm text-slate-400 mt-0.5">Kelola dan upload hasil penyelesaian ke marketplace BizFun</p>
+          <p className="text-sm text-slate-400 mt-0.5">Kelola produk dan layanan UMKM yang tampil di marketplace BizFun</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <Link
@@ -253,7 +271,7 @@ export default function PetaniMarketplacePage() {
             <span className="material-symbols-outlined text-4xl text-slate-300">storefront</span>
           </div>
           <h3 className="font-bold text-slate-700 text-lg mb-1">Belum ada produk</h3>
-          <p className="text-slate-400 text-sm mb-6 max-w-xs mx-auto">Upload hasil penyelesaian Anda agar bisa dibeli pelanggan di marketplace.</p>
+          <p className="text-slate-400 text-sm mb-6 max-w-xs mx-auto">Upload produk atau layanan UMKM Anda agar bisa dibeli pelanggan di marketplace.</p>
           <button onClick={openAdd} className="inline-flex items-center gap-2 bg-gradient-to-r from-blue-main to-[#10B981] text-white px-6 py-3 rounded-xl font-bold shadow-md hover:scale-105 transition-transform">
             <span className="material-symbols-outlined text-[18px]">add_circle</span>
             Upload Produk Pertama
@@ -359,7 +377,7 @@ export default function PetaniMarketplacePage() {
               {/* Name */}
               <div>
                 <label className="block text-xs font-bold text-blue-dark uppercase mb-2">Nama Produk *</label>
-                <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} required className="w-full bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-main/20 focus:border-blue-main focus:outline-none py-2.5 px-4 text-sm" placeholder="cth: Cabai Merah Segar" />
+                <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} required className="w-full bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-main/20 focus:border-blue-main focus:outline-none py-2.5 px-4 text-sm" placeholder="cth: Kopi Susu Botol, Hampers Batik, Jasa Desain Logo" />
               </div>
 
               {/* Description */}
@@ -385,7 +403,7 @@ export default function PetaniMarketplacePage() {
                 <div>
                   <label className="block text-xs font-bold text-blue-dark uppercase mb-2">Satuan *</label>
                   <select value={form.unit} onChange={e => setForm(f => ({ ...f, unit: e.target.value as ProductUnit }))} className="w-full bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-main/20 focus:border-blue-main focus:outline-none py-2.5 px-4 text-sm">
-                    {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                    {UNITS.map(u => <option key={u.value} value={u.value}>{u.label}</option>)}
                   </select>
                 </div>
                 <div>
@@ -399,7 +417,7 @@ export default function PetaniMarketplacePage() {
               {/* Badge */}
               <div>
                 <label className="block text-xs font-bold text-blue-dark uppercase mb-2">Label/Badge (opsional)</label>
-                <input value={form.badge} onChange={e => setForm(f => ({ ...f, badge: e.target.value }))} className="w-full bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-main/20 focus:border-blue-main focus:outline-none py-2.5 px-4 text-sm" placeholder="cth: Organik, Pestisida Nol, Hidroponik" />
+                <input value={form.badge} onChange={e => setForm(f => ({ ...f, badge: e.target.value }))} className="w-full bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-main/20 focus:border-blue-main focus:outline-none py-2.5 px-4 text-sm" placeholder="cth: Best Seller, Handmade, Pre-order, Produk Lokal" />
               </div>
 
               {/* Info box */}

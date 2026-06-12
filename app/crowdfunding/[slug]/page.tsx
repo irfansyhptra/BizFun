@@ -4,16 +4,28 @@ import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { getStoredProfile } from "@/lib/auth/client";
 
 type ActivityItem = { name: string; costType: string; quantity: number; unit: string; unitPrice: number; total: number; };
 type Activity = { milestone: string; name: string; description: string; startDate: string; endDate: string; items: ActivityItem[]; };
 type Campaign = {
-  _id: string; title: string; description: string; commodity: string; landArea: number; locationGPS?: string;
+  _id: string; title: string; description: string; businessCategory?: string; projectScale?: string; expectedOutcome?: string; commodity: string; landArea: number; locationGPS?: string;
   targetHarvest?: string; targetAmount: number; currentAmount: number; status: string; bannerUrl?: string;
-  createdAt: string; farmerId?: { name?: string; organizationName?: string };
+  createdAt: string; ownerId?: { name?: string; email?: string }; farmerId?: { name?: string; organizationName?: string };
   investmentTerms?: { minInvestment: number; profitSharing: number; fundingDeadline: string; returnIfFailed: boolean; };
   returnSimulation?: { productivity: number; prices: { min: number; normal: number; max: number }; salesPercentages: { min: number; normal: number; max: number }; };
   activities: Activity[];
+};
+type SnapCallbacks = {
+  onSuccess?: (result?: any) => void;
+  onPending?: (result?: any) => void;
+  onError?: (result?: any) => void;
+  onClose?: () => void;
+};
+type WindowWithSnap = Window & typeof globalThis & {
+  snap?: {
+    pay: (token: string, callbacks: SnapCallbacks) => void;
+  };
 };
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
@@ -24,6 +36,8 @@ const STATUS_MAP: Record<string, { label: string; color: string }> = {
 };
 const MILESTONE_COLOR: Record<string, string> = {
   Persiapan: "bg-blue-500", Penanaman: "bg-blue-500", Pemeliharaan: "bg-amber-500", Penyelesaian: "bg-orange-500",
+  "Persiapan Usaha": "bg-blue-500", "Pengadaan Bahan": "bg-cyan-500", Produksi: "bg-emerald-500", "Branding dan Kemasan": "bg-violet-500",
+  Pemasaran: "bg-amber-500", Distribusi: "bg-orange-500", Penjualan: "bg-green-600", "Evaluasi Usaha": "bg-slate-500",
 };
 
 function fmt(n: number) { return new Intl.NumberFormat("id-ID").format(n); }
@@ -38,6 +52,7 @@ export default function CampaignDetailPage() {
   const [activeTab, setActiveTab] = useState<"overview" | "rab" | "simulation">("overview");
   const [investmentAmount, setInvestmentAmount] = useState<number>(0);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [paymentMessage, setPaymentMessage] = useState("");
 
   useEffect(() => {
     if (!id) return;
@@ -78,10 +93,15 @@ export default function CampaignDetailPage() {
   );
 
   const progress = campaign.targetAmount > 0 ? Math.min(100, (campaign.currentAmount / campaign.targetAmount) * 100) : 0;
+  const remainingAmount = Math.max(0, campaign.targetAmount - campaign.currentAmount);
+  const minimumInvestment = campaign.investmentTerms?.minInvestment || 10000;
+  const isFundingClosed = campaign.targetAmount > 0 && (remainingAmount <= 0 || remainingAmount < minimumInvestment);
   const status = STATUS_MAP[campaign.status] || STATUS_MAP.Funding;
   const deadline = campaign.investmentTerms?.fundingDeadline ? new Date(campaign.investmentTerms.fundingDeadline) : null;
   const daysLeft = deadline ? Math.max(0, Math.ceil((deadline.getTime() - Date.now()) / 86400000)) : null;
-  const milestoneGroups = ["Persiapan", "Penanaman", "Pemeliharaan", "Penyelesaian"].map(ms => ({
+  const milestoneNames = ["Persiapan Usaha", "Pengadaan Bahan", "Produksi", "Branding dan Kemasan", "Pemasaran", "Distribusi", "Penjualan", "Evaluasi Usaha"];
+  const usedLegacyMilestones = ["Persiapan", "Penanaman", "Pemeliharaan", "Penyelesaian"].filter((ms) => campaign.activities.some((a) => a.milestone === ms));
+  const milestoneGroups = [...milestoneNames, ...usedLegacyMilestones].map(ms => ({
     name: ms,
     activities: campaign.activities.filter(a => a.milestone === ms),
     total: campaign.activities.filter(a => a.milestone === ms).reduce((s, a) => s + a.items.reduce((ss, i) => ss + (i.total || 0), 0), 0),
@@ -89,7 +109,7 @@ export default function CampaignDetailPage() {
   const totalRAB = milestoneGroups.reduce((s, m) => s + m.total, 0);
   const sim = (type: "min" | "normal" | "max") => {
     if (!campaign.returnSimulation) return null;
-    const estH = (campaign.landArea || 0) * campaign.returnSimulation.productivity;
+    const estH = campaign.returnSimulation.productivity || 0;
     const sp = campaign.returnSimulation.salesPercentages[type] / 100;
     const price = campaign.returnSimulation.prices[type];
     const gross = estH * sp * price;
@@ -149,16 +169,14 @@ export default function CampaignDetailPage() {
         <div className="absolute bottom-6 left-4 sm:left-8 right-4 sm:right-8">
           <div className="flex flex-wrap gap-2 mb-3">
             <span className={`text-[11px] font-extrabold uppercase px-2.5 py-1 rounded-full ${status.color}`}>{status.label}</span>
-            {campaign.commodity && (
-              <span className="text-[11px] font-bold text-white bg-white/20 backdrop-blur px-2.5 py-1 rounded-full">{campaign.commodity}</span>
+            {(campaign.businessCategory || campaign.commodity) && (
+              <span className="text-[11px] font-bold text-white bg-white/20 backdrop-blur px-2.5 py-1 rounded-full">{campaign.businessCategory || campaign.commodity}</span>
             )}
           </div>
           <h1 className="text-2xl md:text-3xl font-extrabold text-white font-plus leading-tight drop-shadow-sm">
             {campaign.title}
           </h1>
-          {campaign.farmerId && (
-            <p className="text-white/70 text-sm mt-1">oleh {campaign.farmerId.organizationName || campaign.farmerId.name || "Pengusaha Terverifikasi"}</p>
-          )}
+          <p className="text-white/70 text-sm mt-1">oleh {campaign.ownerId?.name || campaign.farmerId?.organizationName || campaign.farmerId?.name || "Pelaku UMKM Terverifikasi"}</p>
         </div>
       </div>
 
@@ -195,9 +213,9 @@ export default function CampaignDetailPage() {
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 {[
-                  { icon: "landscape", label: "Luas Tempat Usaha", value: `${campaign.landArea} Ha` },
-                  { icon: "location_on", label: "Lokasi", value: campaign.locationGPS || "—" },
-                  { icon: "event", label: "Target Penyelesaian", value: campaign.targetHarvest || "—" },
+                  { icon: "inventory_2", label: "Kapasitas / Skala", value: campaign.projectScale || `${campaign.landArea || 0} unit` },
+                  { icon: "location_on", label: "Lokasi Usaha", value: campaign.locationGPS || "—" },
+                  { icon: "event", label: "Periode Usaha", value: campaign.expectedOutcome || campaign.targetHarvest || "—" },
                   { icon: "calendar_today", label: "Dibuat", value: new Date(campaign.createdAt).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) },
                 ].map(item => (
                   <div key={item.label} className="bg-white/70 backdrop-blur-md border border-white/50 rounded-2xl p-4 shadow-sm">
@@ -215,11 +233,11 @@ export default function CampaignDetailPage() {
                 <div className="space-y-3">
                   <div className="flex items-start gap-3 p-3 bg-blue-50 rounded-xl">
                     <span className="material-symbols-outlined text-blue-main mt-0.5 text-[18px]">payments</span>
-                    <div><p className="text-sm font-bold text-slate-700">Pengembalian Modal + Profit</p><p className="text-xs text-slate-500 mt-0.5">Modal awal 100% + profit dikembalikan otomatis setelah proyek selesai via Smart Contract.</p></div>
+                  <div><p className="text-sm font-bold text-slate-700">Pengembalian Modal + Profit</p><p className="text-xs text-slate-500 mt-0.5">Modal dan profit dibagikan berdasarkan hasil penjualan aktual yang sudah divalidasi.</p></div>
                   </div>
                   <div className="flex items-start gap-3 p-3 bg-blue-50 rounded-xl">
                     <span className="material-symbols-outlined text-blue-500 mt-0.5 text-[18px]">security</span>
-                    <div><p className="text-sm font-bold text-slate-700">Refund 100% Jika Gagal Target</p><p className="text-xs text-slate-500 mt-0.5">Dana dikembalikan penuh apabila target pendanaan tidak terpenuhi sebelum deadline.</p></div>
+                  <div><p className="text-sm font-bold text-slate-700">Proteksi Pendanaan & Risiko</p><p className="text-xs text-slate-500 mt-0.5">Dana dicairkan berbasis milestone, laporan usaha divalidasi admin, dan platform tidak mengambil fee saat proyek rugi.</p></div>
                   </div>
                 </div>
               </div>
@@ -317,13 +335,13 @@ export default function CampaignDetailPage() {
                     <div key={type} className={`${bg} border ${border} rounded-2xl p-5`}>
                       <div className="flex justify-between items-center mb-4">
                         <h3 className={`font-bold ${text}`}>{label}</h3>
-                        <span className="text-xs text-slate-500 font-semibold">{fmt(Math.round(s.soldKg))} Kg Terjual</span>
+                        <span className="text-xs text-slate-500 font-semibold">{fmt(Math.round(s.soldKg))} unit terjual</span>
                       </div>
                       <div className="space-y-2 text-sm">
                         {[
-                          { label: "Est. Total Penyelesaian", value: `${fmt(Math.round(s.estH))} Kg` },
-                          { label: "Pendapatan Kotor", value: `Rp ${fmt(Math.round(s.gross))}`, bold: true },
-                          { label: "Total Modal (RAB)", value: `- Rp ${fmt(totalRAB)}`, color: "text-red-500" },
+                          { label: "Produk / layanan tersedia", value: `${fmt(Math.round(s.estH))} unit` },
+                          { label: "Estimasi omzet", value: `Rp ${fmt(Math.round(s.gross))}`, bold: true },
+                          { label: "Total RAB Usaha", value: `- Rp ${fmt(totalRAB)}`, color: "text-red-500" },
                           { label: "Keuntungan Bersih", value: `Rp ${fmt(Math.round(s.net))}`, bold: true, color: s.net > 0 ? "text-blue-600" : "text-red-600" },
                         ].map(row => (
                           <div key={row.label} className="flex justify-between">
@@ -334,7 +352,7 @@ export default function CampaignDetailPage() {
                         {s.net > 0 && (
                           <div className="pt-3 mt-2 border-t border-white/60 space-y-2">
                             <div className="flex justify-between text-xs"><span className="text-slate-400">Platform Fee (5%)</span><span className="font-semibold">- Rp {fmt(Math.round(s.pFee))}</span></div>
-                            <div className="flex justify-between text-xs"><span className="text-slate-400">Profit Pengusaha ({100 - (campaign.investmentTerms?.profitSharing ?? 0)}%)</span><span className="font-bold text-blue-700">Rp {fmt(Math.round(s.farmerProfit))}</span></div>
+                            <div className="flex justify-between text-xs"><span className="text-slate-400">Profit Pelaku UMKM ({100 - (campaign.investmentTerms?.profitSharing ?? 0)}%)</span><span className="font-bold text-blue-700">Rp {fmt(Math.round(s.farmerProfit))}</span></div>
                             <div className={`${bg} border ${border} rounded-xl p-3 mt-2`}>
                               <p className="text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-2">Total Pencairan Investor</p>
                               <div className="flex justify-between text-xs mb-1"><span className="text-slate-500">Pengembalian Modal</span><span>Rp {fmt(totalRAB)}</span></div>
@@ -396,73 +414,164 @@ export default function CampaignDetailPage() {
                   type="number" 
                   value={investmentAmount}
                   onChange={(e) => setInvestmentAmount(Number(e.target.value))}
-                  min={campaign.investmentTerms?.minInvestment || 10000}
+                  min={minimumInvestment}
+                  max={remainingAmount || undefined}
                   className="w-full bg-slate-50 border border-slate-200 text-slate-800 font-bold rounded-xl py-3 pl-10 pr-3 focus:outline-none focus:ring-2 focus:ring-blue-main/20 focus:border-blue-main transition-all"
                 />
               </div>
               {campaign.investmentTerms?.minInvestment && investmentAmount < campaign.investmentTerms.minInvestment && (
                 <p className="text-[10px] text-red-500 mt-1">*Minimal investasi Rp {fmt(campaign.investmentTerms.minInvestment)}</p>
               )}
+              {isFundingClosed && (
+                <p className="text-[10px] text-blue-600 mt-1">Pendanaan ditutup. Proyek dilanjutkan ke pengelolaan milestone.</p>
+              )}
+              {!isFundingClosed && investmentAmount > remainingAmount && (
+                <p className="text-[10px] text-red-500 mt-1">*Maksimal pendanaan tersisa Rp {fmt(remainingAmount)}</p>
+              )}
             </div>
 
             <button 
               onClick={async () => {
+                if (isFundingClosed) {
+                  alert("Pendanaan proyek ini sudah ditutup. Proyek masuk tahap pengelolaan milestone.");
+                  return;
+                }
+                if (investmentAmount > remainingAmount) {
+                  alert(`Nominal melebihi sisa target pendanaan Rp ${fmt(remainingAmount)}`);
+                  return;
+                }
                 if (investmentAmount < (campaign.investmentTerms?.minInvestment || 10000)) return;
+                const investor = getStoredProfile();
+                if (!investor?.id) {
+                  alert("Silakan login sebagai investor sebelum melakukan pendanaan.");
+                  return;
+                }
+
+                const snap = (window as WindowWithSnap).snap;
+                if (!snap) {
+                  alert("Midtrans Snap belum siap. Coba beberapa detik lagi.");
+                  return;
+                }
+
                 setIsProcessing(true);
+                setPaymentMessage("");
                 try {
-                  const response = await fetch('/api/midtrans/transaction', {
+                  const response = await fetch('/api/investments/checkout', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
+                      campaignId: campaign._id,
+                      investorId: investor.id,
                       amount: investmentAmount,
-                      firstName: 'Investor',
-                      email: 'investor@freshchain.id'
+                      investorName: investor.name || 'Investor',
+                      investorEmail: investor.email || 'investor@bizfun.local'
                     })
                   });
-                  const data = await response.json();
-                  if(data.token) {
-                    (window as any).snap.pay(data.token, {
-                      onSuccess: function (result: any) { window.location.href = '/payment/finish'; },
+                  const json = await response.json();
+                  if (!response.ok || !json.success) {
+                    throw new Error(json.message || "Gagal membuat transaksi pendanaan");
+                  }
+
+                  const { token, orderId } = json.data;
+                  if(token) {
+                    localStorage.setItem("bizfun_pending_investment", JSON.stringify({
+                      orderId,
+                      campaignId: campaign._id,
+                      amount: investmentAmount,
+                      returnUrl: `/crowdfunding/${campaign._id}`,
+                    }));
+                    snap.pay(token, {
+                      onSuccess: async function (result: any) {
+                        try {
+                          const confirmRes = await fetch('/api/investments/confirm', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              orderId,
+                              paymentType: result?.payment_type,
+                              transactionId: result?.transaction_id,
+                              paidAt: result?.transaction_time,
+                            }),
+                          });
+                          const confirmJson = await confirmRes.json();
+                          if (!confirmRes.ok || !confirmJson.success) {
+                            throw new Error(confirmJson.message || "Pembayaran sukses, tetapi sinkronisasi pendanaan gagal");
+                          }
+
+                          setCampaign((prev) => prev ? {
+                            ...prev,
+                            currentAmount: confirmJson.data.currentAmount,
+                          } : prev);
+                          localStorage.removeItem("bizfun_pending_investment");
+                          setPaymentMessage("Pendanaan berhasil disimpan dan dana terkumpul sudah diperbarui.");
+                        } catch (confirmError) {
+                          alert(confirmError instanceof Error ? confirmError.message : "Gagal mengonfirmasi pendanaan");
+                        } finally {
+                          setIsProcessing(false);
+                        }
+                      },
                       onPending: function (result: any) { window.location.href = '/payment/unfinish'; },
                       onError: function (result: any) { window.location.href = '/payment/error'; },
-                      onClose: function () { alert('Anda menutup popup sebelum menyelesaikan investasi'); }
+                      onClose: function () {
+                        setIsProcessing(false);
+                        alert('Anda menutup popup sebelum menyelesaikan investasi');
+                      }
                     });
                   }
                 } catch(e) {
-                  alert('Gagal memproses investasi');
-                } finally {
+                  alert(e instanceof Error ? e.message : 'Gagal memproses investasi');
                   setIsProcessing(false);
                 }
               }}
-              disabled={isProcessing || (campaign.investmentTerms?.minInvestment ? investmentAmount < campaign.investmentTerms.minInvestment : false)}
+              disabled={isProcessing || isFundingClosed || investmentAmount > remainingAmount || investmentAmount < minimumInvestment}
               className="w-full bg-gradient-to-r from-blue-main to-[#10B981] text-white font-bold py-3.5 rounded-xl shadow-lg shadow-blue-100 hover:scale-[1.02] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
             >
-              {isProcessing ? 'Memproses...' : (
+              {isProcessing ? 'Memproses...' : isFundingClosed ? 'Pendanaan Ditutup' : (
                 <>
                   <span className="material-symbols-outlined text-[18px]">trending_up</span>
                   Investasi Sekarang
                 </>
               )}
             </button>
+            {paymentMessage && (
+              <div className="mt-3 flex items-start gap-2 bg-blue-50 border border-blue-100 rounded-xl p-3 text-xs font-semibold text-blue-700">
+                <span className="material-symbols-outlined text-[16px]">check_circle</span>
+                <span>{paymentMessage}</span>
+              </div>
+            )}
             <p className="text-[10px] text-slate-400 text-center mt-2">Dana aman — 100% refund jika gagal target</p>
           </div>
 
-          {/* Info Tempat Usaha */}
+          {/* Info Usaha */}
           <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-5 shadow-sm">
             <h3 className="font-bold text-slate-700 text-sm mb-3 flex items-center gap-2">
-              <span className="material-symbols-outlined text-blue-main text-[18px]">landscape</span>
-              Info Tempat Usaha & Komoditas
+              <span className="material-symbols-outlined text-blue-main text-[18px]">storefront</span>
+              Info Usaha & Produk
             </h3>
             <div className="space-y-2 text-sm">
               {[
-                { label: "Komoditas", value: campaign.commodity || "—" },
-                { label: "Luas Tempat Usaha", value: `${campaign.landArea} Hektar` },
-                { label: "Target Penyelesaian", value: campaign.targetHarvest || "—" },
-                { label: "Lokasi GPS", value: campaign.locationGPS || "—" },
+                { label: "Produk / Layanan", value: campaign.businessCategory || campaign.commodity || "—" },
+                { label: "Kapasitas / Skala", value: campaign.projectScale || `${campaign.landArea || 0} unit` },
+                { label: "Periode Usaha", value: campaign.expectedOutcome || campaign.targetHarvest || "—" },
+                { label: "Lokasi Usaha", value: campaign.locationGPS || "—" },
               ].map(item => (
                 <div key={item.label} className="flex justify-between">
                   <span className="text-slate-400">{item.label}</span>
                   <span className="font-semibold text-slate-700 max-w-[60%] text-right">{item.value}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="bg-white/70 backdrop-blur-md border border-white/50 rounded-3xl p-5 shadow-sm">
+            <h3 className="font-bold text-slate-700 text-sm mb-3 flex items-center gap-2">
+              <span className="material-symbols-outlined text-amber-500 text-[18px]">health_and_safety</span>
+              Mitigasi Jika Target Penjualan Tidak Tercapai
+            </h3>
+            <div className="grid grid-cols-1 gap-2">
+              {["Diskon harga", "Penjualan bertahap", "Marketplace internal", "Reseller lokal", "Bundling produk", "Promosi ulang", "Evaluasi harga jual"].map((item) => (
+                <div key={item} className="flex items-center gap-2 text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
+                  <span className="material-symbols-outlined text-blue-main text-[14px]">check_circle</span>
+                  {item}
                 </div>
               ))}
             </div>

@@ -1,13 +1,39 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
 
 export type ProductCategory =
+    | "Kuliner"
+    | "Fashion"
+    | "Kerajinan"
+    | "Jasa"
+    | "Retail"
+    | "Teknologi"
+    | "Kecantikan"
+    | "Kesehatan"
+    | "Perlengkapan Rumah"
+    | "Edukasi"
     | "Sayur Organik"
     | "Buah Tropis"
     | "Gandum & Biji"
     | "Rempah & Bumbu"
     | "Lainnya";
 
-export type ProductUnit = "kg" | "gram" | "ikat" | "buah" | "liter" | "karung";
+export type ProductUnit =
+    | "pcs"
+    | "paket"
+    | "box"
+    | "set"
+    | "botol"
+    | "porsi"
+    | "lusin"
+    | "meter"
+    | "jam"
+    | "jasa"
+    | "kg"
+    | "gram"
+    | "ikat"
+    | "buah"
+    | "liter"
+    | "karung";
 
 export type ProductStatus = "Aktif" | "Habis" | "Ditarik";
 
@@ -41,13 +67,13 @@ const ProductSchema: Schema = new Schema(
         unit: {
             type: String,
             required: true,
-            enum: ["kg", "gram", "ikat", "buah", "liter", "karung"],
-            default: "kg",
+            enum: ["pcs", "paket", "box", "set", "botol", "porsi", "lusin", "meter", "jam", "jasa", "kg", "gram", "ikat", "buah", "liter", "karung"],
+            default: "pcs",
         },
         category: {
             type: String,
             required: true,
-            enum: ["Sayur Organik", "Buah Tropis", "Gandum & Biji", "Rempah & Bumbu", "Lainnya"],
+            enum: ["Kuliner", "Fashion", "Kerajinan", "Jasa", "Retail", "Teknologi", "Kecantikan", "Kesehatan", "Perlengkapan Rumah", "Edukasi", "Sayur Organik", "Buah Tropis", "Gandum & Biji", "Rempah & Bumbu", "Lainnya"],
             default: "Lainnya",
         },
         imageUrl: { type: String },
@@ -62,5 +88,9 @@ const ProductSchema: Schema = new Schema(
     { timestamps: true }
 );
 
+if (process.env.NODE_ENV === "development" && mongoose.models.Product) {
+    delete mongoose.models.Product;
+}
+
 export const Product: Model<IProduct> =
-    mongoose.models.Product || mongoose.model<IProduct>("Product", ProductSchema);
+    mongoose.model<IProduct>("Product", ProductSchema);

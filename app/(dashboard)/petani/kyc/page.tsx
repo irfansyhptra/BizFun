@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { logoutAndRedirect } from "@/lib/auth/client";
 
 export default function PetaniKYC() {
   const router = useRouter();
@@ -49,7 +50,7 @@ export default function PetaniKYC() {
         </nav>
 
         <div className="hidden lg:block pt-4 mt-auto border-t border-white/40">
-          <button onClick={() => alert('Logging out...')} className="w-full flex items-center gap-3 px-4 py-3 text-slate-gray hover:bg-white/60 rounded-xl transition-all duration-200 ease-in-out">
+          <button onClick={logoutAndRedirect} className="w-full flex items-center gap-3 px-4 py-3 text-slate-gray hover:bg-white/60 rounded-xl transition-all duration-200 ease-in-out">
             <span className="material-symbols-outlined">logout</span>
             <span className="text-xs lg:text-sm whitespace-nowrap">Logout</span>
           </button>

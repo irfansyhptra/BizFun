@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { verifySignature } from '@/lib/services/midtrans.service';
 import { applyMarketplacePaymentNotification } from '@/lib/services/marketplace-checkout.service';
+import { applyInvestmentPaymentNotification } from '@/lib/services/investment-payment.service';
 
 export async function POST(req: Request) {
     try {
@@ -43,6 +44,20 @@ export async function POST(req: Request) {
 
         if (marketplaceResult.handled) {
             console.log(`Marketplace order ${order_id} updated from Midtrans status ${transaction_status}`);
+            return NextResponse.json({ status: 'OK' }, { status: 200 });
+        }
+
+        const investmentResult = await applyInvestmentPaymentNotification({
+            order_id,
+            transaction_status,
+            fraud_status,
+            payment_type,
+            transaction_id,
+            settlement_time
+        });
+
+        if (investmentResult.handled) {
+            console.log(`Investment order ${order_id} updated from Midtrans status ${transaction_status}`);
             return NextResponse.json({ status: 'OK' }, { status: 200 });
         }
 

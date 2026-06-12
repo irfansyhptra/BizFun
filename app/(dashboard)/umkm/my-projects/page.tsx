@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { getStoredProfile } from "@/lib/auth/client";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 type Investor = { _id: string; name?: string; email?: string; phone?: string };
@@ -54,7 +55,9 @@ export default function MyProjectsPage() {
   const fetchData = useCallback(async (showRefresh = false) => {
     if (showRefresh) setRefreshing(true);
     try {
-      const res = await fetch("/api/umkm/my-projects");
+      const ownerId = getStoredProfile()?.id;
+      const url = ownerId ? `/api/umkm/my-projects?ownerId=${encodeURIComponent(ownerId)}` : "/api/umkm/my-projects";
+      const res = await fetch(url);
       const json = await res.json();
       if (json.success) {
         setCampaigns(json.data);

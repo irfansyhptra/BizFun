@@ -50,12 +50,14 @@ export async function getUmkmDashboardData(userId?: string): Promise<UmkmDashboa
     .lean();
 
   if (!businessEntity) {
+    const user = userId ? await User.findById(userId).select("name address").lean() : null;
+
     // Return empty structure for new UMKM
     return {
       id: "new",
-      name: "UMKM Owner",
-      businessName: "Bisnis Saya",
-      businessAddress: "-",
+      name: user?.name || "UMKM Owner",
+      businessName: user?.name || "Bisnis Saya",
+      businessAddress: user?.address || "-",
       industryCategory: "Lainnya",
       businessType: "Mikro",
       kycStatus: "Unverified",

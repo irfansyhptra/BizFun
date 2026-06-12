@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import clientPromise from "@/lib/mongodb/client";
 import { User } from "@/lib/models/User";
 import mongoose from "mongoose";
 import bcrypt from "bcrypt";
@@ -39,9 +38,11 @@ export async function POST(request: Request) {
         const response = NextResponse.json({ 
             success: true, 
             user: {
-                id: user._id,
+                id: String(user._id),
                 email: user.email,
                 name: user.name,
+                phone: user.phone || user.konsumenProfile?.phone || "",
+                address: user.address || user.umkmProfile?.businessAddress || user.konsumenProfile?.address || "",
                 role: user.role,
                 kycStatus: user.kycStatus
             }
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
 
         return response;
 
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error("Login API Error:", error);
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }

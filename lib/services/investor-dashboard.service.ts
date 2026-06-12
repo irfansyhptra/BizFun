@@ -2,18 +2,20 @@ import { User } from '@/lib/models/User';
 import { Investment } from '@/lib/models/Investment';
 import { Campaign } from '@/lib/models/Campaign';
 import dbConnect from '@/lib/mongodb/client';
+import mongoose from 'mongoose';
 
 const currencyFormatter = new Intl.NumberFormat('id-ID');
 
-export async function getInvestorDashboardData() {
+export async function getInvestorDashboardData(userId?: string | null) {
   await dbConnect();
 
-  // Find a konsumen user to get data for. In reality, this will come from session.
-  const konsumen = await User.findOne({ role: "Konsumen" }).lean();
+  const investor = userId && mongoose.Types.ObjectId.isValid(userId)
+    ? await User.findById(userId).lean()
+    : await User.findOne({ role: { $in: ["Investor", "Konsumen", "Consumer"] } }).sort({ createdAt: -1 }).lean();
   
   let investments: any[] = [];
-  if (konsumen) {
-      investments = await Investment.find({ investorId: konsumen._id })
+  if (investor) {
+      investments = await Investment.find({ investorId: investor._id, status: { $in: ["Active", "ProfitPaid"] } })
         .populate('campaignId', 'title targetAmount currentAmount bannerUrl investmentTerms status')
         .sort({ investedAt: -1 })
         .lean();
@@ -34,8 +36,8 @@ export async function getInvestorDashboardData() {
   });
 
   return {
-    id: konsumen ? String(konsumen._id) : "new",
-    name: konsumen ? konsumen.name : "Konsumen",
+    id: investor ? String(investor._id) : "new",
+    name: investor ? investor.name : "Investor",
     walletBalance: 42500000, // mock wallet balance
     stats: {
         portfolioValue: totalPortfolioValue,

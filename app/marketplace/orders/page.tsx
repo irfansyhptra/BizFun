@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useCart } from "@/components/CartContext";
+import { getStoredProfile } from "@/lib/auth/client";
 
 type OrderStatus = 'pending' | 'paid' | 'packed' | 'shipped' | 'completed';
 
@@ -53,24 +54,18 @@ interface Order {
 }
 
 const SHIPPING_FEE = 15000;
+const MIDTRANS_MAX_GROSS_AMOUNT = 99_999_999_999;
 const DEFAULT_PROFILE: Profile = {
-  name: "Ahmad Budi",
-  email: "pengguna@freshchain.id",
-  phone: "081234567890",
-  address: "Jl. Merdeka No. 123, Kecamatan Sukamaju, Kota Jakarta Selatan, 12345"
+  name: "",
+  email: "",
+  phone: "",
+  address: ""
 };
 
 const readStoredProfile = (): Profile => {
   if (typeof window === "undefined") return DEFAULT_PROFILE;
 
-  const savedProfileStr = localStorage.getItem("freshchain_profile");
-  if (!savedProfileStr) return DEFAULT_PROFILE;
-
-  try {
-    return { ...DEFAULT_PROFILE, ...JSON.parse(savedProfileStr) };
-  } catch {
-    return DEFAULT_PROFILE;
-  }
+  return { ...DEFAULT_PROFILE, ...getStoredProfile() };
 };
 
 const readInitialTab = (): OrderStatus => {
@@ -100,6 +95,9 @@ export default function OrdersPage() {
 
   const startDraftCheckout = async (draft: Order) => {
     if (!cartSessionId) return alert("Sesi keranjang belum siap. Coba beberapa detik lagi.");
+    if (getOrderTotal(draft) > MIDTRANS_MAX_GROSS_AMOUNT) {
+      return alert(`Total pembayaran melebihi batas Midtrans ${formatPrice(MIDTRANS_MAX_GROSS_AMOUNT)}. Kurangi jumlah produk atau hubungi admin untuk pembayaran manual.`);
+    }
     const snap = (window as WindowWithSnap).snap;
     if (!snap) return alert("Midtrans Snap belum siap. Coba beberapa detik lagi.");
 
@@ -208,9 +206,9 @@ export default function OrdersPage() {
         status: "pending",
         createdAt: new Date().toISOString(),
         shippingAddress: {
-           receiverName: userProfile.name || "Ahmad Budi",
-           phone: userProfile.phone || "081234567890",
-           fullAddress: userProfile.address || "Jl. Merdeka No. 123"
+           receiverName: userProfile.name || "Pengguna",
+           phone: userProfile.phone || "-",
+           fullAddress: userProfile.address || "-"
         },
         products: cartItems.map((item) => ({
            productId: String(item.id),
@@ -337,7 +335,11 @@ export default function OrdersPage() {
           </div>
         ) : displayedOrders.length > 0 ? (
           <div className="space-y-6">
-            {displayedOrders.map((order) => (
+            {displayedOrders.map((order) => {
+              const orderTotal = getOrderTotal(order);
+              const isOrderOverMidtransLimit = orderTotal > MIDTRANS_MAX_GROSS_AMOUNT;
+
+              return (
               <div key={order._id} className="bg-white/80 backdrop-blur-md rounded-2xl shadow-sm border border-slate-200/60 overflow-hidden hover:shadow-md transition-shadow group">
                 
                 {/* Header Pesanan */}
@@ -431,7 +433,12 @@ export default function OrdersPage() {
                   <div className="flex items-center gap-4 w-full sm:w-auto">
                     <div className="bg-blue-50/50 px-4 py-2 rounded-xl border border-blue-100/50">
                       <p className="text-[11px] text-blue-600 uppercase font-bold tracking-wider mb-0.5">Total Belanja</p>
-                      <p className="text-xl font-extrabold text-blue-dark">{formatPrice(getOrderTotal(order))}</p>
+                      <p className={`text-xl font-extrabold ${isOrderOverMidtransLimit ? "text-rose-600" : "text-blue-dark"}`}>{formatPrice(orderTotal)}</p>
+                      {isOrderOverMidtransLimit && (
+                        <p className="mt-1 max-w-xs text-xs font-semibold leading-snug text-rose-600">
+                          Total melewati batas pembayaran Midtrans {formatPrice(MIDTRANS_MAX_GROSS_AMOUNT)}.
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -449,9 +456,13 @@ export default function OrdersPage() {
                                   startDraftCheckout(order);
                                }
                              }}
-                             disabled={checkoutLoading}
-                             className="flex-1 sm:flex-none px-6 py-2.5 shadow-sm text-sm font-semibold rounded-xl text-white bg-blue-main hover:bg-blue-600 focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-all hover:-translate-y-0.5 hover:shadow-md">
-                            {checkoutLoading ? 'Memproses...' : 'Checkout Sekarang'}
+                             disabled={checkoutLoading || isOrderOverMidtransLimit}
+                             className={`flex-1 sm:flex-none px-6 py-2.5 shadow-sm text-sm font-semibold rounded-xl text-white transition-all ${
+                               checkoutLoading || isOrderOverMidtransLimit
+                                 ? "bg-slate-300 cursor-not-allowed"
+                                 : "bg-blue-main hover:bg-blue-600 focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 hover:-translate-y-0.5 hover:shadow-md"
+                             }`}>
+                            {isOrderOverMidtransLimit ? 'Total Melebihi Limit' : checkoutLoading ? 'Memproses...' : 'Checkout Sekarang'}
                           </button>
                         )}
                       </>
@@ -475,7 +486,8 @@ export default function OrdersPage() {
                 </div>
                 
               </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="bg-white/80 backdrop-blur-md rounded-2xl shadow-sm border border-slate-200/60 p-16 text-center">

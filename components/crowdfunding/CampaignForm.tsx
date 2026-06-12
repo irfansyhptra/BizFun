@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { getStoredProfile } from "@/lib/auth/client";
 
 export type ActivityItem = {
   name: string;
@@ -28,6 +29,29 @@ type CampaignFormProps = {
   initialData?: any;
 };
 
+const MILESTONES = [
+  "Persiapan Usaha",
+  "Pengadaan Bahan",
+  "Produksi",
+  "Branding dan Kemasan",
+  "Pemasaran",
+  "Distribusi",
+  "Penjualan",
+  "Evaluasi Usaha",
+];
+
+const COST_TYPES = [
+  "Bahan baku",
+  "Produksi",
+  "Tenaga kerja",
+  "Operasional",
+  "Branding",
+  "Pemasaran",
+  "Logistik",
+  "Peralatan",
+  "Lainnya",
+];
+
 export default function CampaignForm({ isEdit = false, campaignId, initialData }: CampaignFormProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -46,7 +70,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
 
   const [investmentTerms, setInvestmentTerms] = useState({
     minInvestment: 100000,
-    profitSharing: 10,
+    profitSharing: 65,
     fundingDeadline: "",
     returnIfFailed: true,
   });
@@ -59,7 +83,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
 
   const [activities, setActivities] = useState<Activity[]>([
     {
-      milestone: "Persiapan",
+      milestone: "Persiapan Usaha",
       name: "",
       description: "",
       startDate: "",
@@ -68,7 +92,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
         {
           name: "",
           category: "",
-          costType: "Material",
+          costType: "Bahan baku",
           quantity: 0,
           unit: "",
           unitPrice: 0,
@@ -82,17 +106,17 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
     if (isEdit && initialData) {
       setFormData({
         title: initialData.title || "",
-        commodity: initialData.commodity || "",
-        landArea: initialData.landArea?.toString() || "",
+        commodity: initialData.businessCategory || initialData.commodity || "",
+        landArea: initialData.projectScale || initialData.landArea?.toString() || "",
         locationGPS: initialData.locationGPS || "",
-        targetHarvest: initialData.targetHarvest || "",
+        targetHarvest: initialData.expectedOutcome || initialData.targetHarvest || "",
         bannerUrl: initialData.bannerUrl || "",
       });
 
       if (initialData.investmentTerms) {
         setInvestmentTerms({
           minInvestment: initialData.investmentTerms.minInvestment || 100000,
-          profitSharing: initialData.investmentTerms.profitSharing || 10,
+          profitSharing: initialData.investmentTerms.profitSharing || 65,
           fundingDeadline: initialData.investmentTerms.fundingDeadline ? new Date(initialData.investmentTerms.fundingDeadline).toISOString().split('T')[0] : "",
           returnIfFailed: initialData.investmentTerms.returnIfFailed ?? true,
         });
@@ -177,7 +201,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
     setActivities(prev => [
       ...prev,
       {
-        milestone: "Persiapan",
+        milestone: "Persiapan Usaha",
         name: "",
         description: "",
         startDate: "",
@@ -186,7 +210,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
           {
             name: "",
             category: "",
-            costType: "Material",
+            costType: "Bahan baku",
             quantity: 0,
             unit: "",
             unitPrice: 0,
@@ -214,7 +238,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
     newActivities[actIndex].items.push({
       name: "",
       category: "",
-      costType: "Material",
+      costType: "Bahan baku",
       quantity: 0,
       unit: "",
       unitPrice: 0,
@@ -262,11 +286,10 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
   };
 
   const totalRAB = calculateTotalRAB();
-  const minJaminan = totalRAB * 0.05; // 5%
+  const minJaminan = totalRAB * 0.05; // 5% platform/risk reserve estimate
 
   const calculateSimulation = (type: 'min' | 'normal' | 'max') => {
-    const landArea = Number(formData.landArea) || 0;
-    const estHarvest = landArea * (Number(returnSimulation.productivity) || 0); // kg
+    const availableProducts = Number(returnSimulation.productivity) || 0;
     
     let salesPercent = 0;
     let price = 0;
@@ -282,8 +305,8 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
       price = Number(returnSimulation.prices.max);
     }
 
-    const soldKg = estHarvest * salesPercent;
-    const grossRevenue = soldKg * price;
+    const soldUnits = availableProducts * salesPercent;
+    const grossRevenue = soldUnits * price;
     const netProfit = grossRevenue - totalRAB;
 
     let platformFee = 0;
@@ -298,7 +321,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
       farmerProfit = distributableProfit * (1 - investorShare);
     }
 
-    return { estHarvest, soldKg, grossRevenue, netProfit, platformFee, investorProfit, farmerProfit };
+    return { estHarvest: availableProducts, soldKg: soldUnits, grossRevenue, netProfit, platformFee, investorProfit, farmerProfit };
   };
 
   const simNormal = calculateSimulation('normal');
@@ -325,6 +348,10 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
       
       const payload = {
         ...formData,
+        ownerId: getStoredProfile()?.id,
+        businessCategory: formData.commodity,
+        projectScale: formData.landArea,
+        expectedOutcome: formData.targetHarvest,
         targetAmount: totalRAB,
         status: status,
         investmentTerms: {
@@ -346,7 +373,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
             max: Number(returnSimulation.salesPercentages.max)
           }
         },
-        description: `Proyek Crowdfunding: ${formData.title}`,
+        description: `Proyek crowdfunding UMKM: ${formData.title}`,
         activities: activities.map(a => ({
           ...a,
           startDate: a.startDate ? new Date(a.startDate) : undefined,
@@ -368,7 +395,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
         alert("Proyek berhasil disimpan!");
         router.push("/umkm/dashboard");
       } else {
-        setError(json.message || "Terjadi kesalahan saat menyimpan proyek.");
+        setError(json.error || json.message || "Terjadi kesalahan saat menyimpan proyek.");
       }
     } catch (err: any) {
       setError(err.message || "Gagal menghubungi server.");
@@ -377,7 +404,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
     }
   };
 
-  const timelineMilestones = ["Persiapan", "Penanaman", "Pemeliharaan", "Penyelesaian"];
+  const timelineMilestones = MILESTONES;
 
   return (
     <div className="space-y-8 relative z-10">
@@ -385,34 +412,36 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
       
       {/* A. Form Informasi Proyek */}
       <section className="bg-white/70 backdrop-blur-md p-6 lg:p-8 rounded-2xl shadow-sm border border-white/50">
-        <h3 className="text-xl font-bold font-plus text-blue-dark mb-6">A. Informasi Proyek</h3>
+        <h3 className="text-xl font-bold font-plus text-blue-dark mb-6">A. Informasi Proyek UMKM</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
           <div className="md:col-span-2">
-            <label className="block text-sm font-semibold text-slate-gray mb-2">Nama Proyek</label>
-            <input name="title" value={formData.title} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200/60 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-main/20 focus:border-blue-main p-3 text-sm text-blue-dark font-bold outline-none transition-all" type="text" placeholder="Contoh: Penanaman Padi Sawah 5 Hektar" />
+            <label className="block text-sm font-semibold text-slate-gray mb-2">Nama Proyek Usaha</label>
+            <input name="title" value={formData.title} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200/60 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-main/20 focus:border-blue-main p-3 text-sm text-blue-dark font-bold outline-none transition-all" type="text" placeholder="Contoh: Ekspansi Produksi Keripik Pisang 1.000 Pack" />
           </div>
           <div>
-            <label className="block text-sm font-semibold text-slate-gray mb-2">Komoditas</label>
+            <label className="block text-sm font-semibold text-slate-gray mb-2">Produk / Layanan UMKM</label>
             <select name="commodity" value={formData.commodity} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200/60 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-main/20 focus:border-blue-main p-3 text-sm text-blue-dark font-bold outline-none transition-all">
-              <option value="" disabled>Pilih Komoditas...</option>
-              <option value="Cabe Rawit">Cabe Rawit</option>
-              <option value="Padi Organik">Padi Organik</option>
-              <option value="Jagung Hibrida">Jagung Hibrida</option>
-              <option value="Sayuran Hidroponik">Sayuran Hidroponik</option>
+              <option value="" disabled>Pilih produk / layanan...</option>
+              <option value="Kuliner">Kuliner</option>
+              <option value="Fashion">Fashion</option>
+              <option value="Kerajinan">Kerajinan</option>
+              <option value="Jasa">Jasa</option>
+              <option value="Retail">Retail</option>
+              <option value="Teknologi">Teknologi</option>
             </select>
           </div>
           <div>
-            <label className="block text-sm font-semibold text-slate-gray mb-2">Luas Tempat Usaha (Hektar)</label>
-            <input name="landArea" value={formData.landArea} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200/60 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-main/20 focus:border-blue-main p-3 text-sm text-blue-dark font-bold outline-none transition-all" placeholder="0.0" type="number" />
+            <label className="block text-sm font-semibold text-slate-gray mb-2">Kapasitas / Skala Usaha</label>
+            <input name="landArea" value={formData.landArea} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200/60 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-main/20 focus:border-blue-main p-3 text-sm text-blue-dark font-bold outline-none transition-all" placeholder="Contoh: 1.000 unit / bulan" type="text" />
           </div>
           <div>
-            <label className="block text-sm font-semibold text-slate-gray mb-2">Target Penyelesaian</label>
-            <input name="targetHarvest" value={formData.targetHarvest} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200/60 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-main/20 focus:border-blue-main p-3 text-sm text-blue-dark font-bold outline-none transition-all" placeholder="Bulan & Tahun (cth: Des 2026)" type="text" />
+            <label className="block text-sm font-semibold text-slate-gray mb-2">Periode Usaha / Penjualan</label>
+            <input name="targetHarvest" value={formData.targetHarvest} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200/60 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-main/20 focus:border-blue-main p-3 text-sm text-blue-dark font-bold outline-none transition-all" placeholder="Contoh: Juli - September 2026" type="text" />
           </div>
           <div>
-            <label className="block text-sm font-semibold text-slate-gray mb-2">Lokasi GPS</label>
+            <label className="block text-sm font-semibold text-slate-gray mb-2">Lokasi Usaha</label>
             <div className="relative">
-              <input name="locationGPS" value={formData.locationGPS} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200/60 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-main/20 focus:border-blue-main p-3 pl-10 text-sm text-blue-dark font-bold outline-none transition-all" placeholder="-6.2088, 106.8456" type="text" />
+              <input name="locationGPS" value={formData.locationGPS} onChange={handleInputChange} className="w-full bg-slate-50 border border-slate-200/60 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-main/20 focus:border-blue-main p-3 pl-10 text-sm text-blue-dark font-bold outline-none transition-all" placeholder="Kota/Kabupaten atau titik lokasi usaha" type="text" />
               <span className="material-symbols-outlined absolute left-3 top-3.5 text-slate-400 text-lg">location_on</span>
             </div>
           </div>
@@ -449,8 +478,8 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
       <section className="bg-white/70 backdrop-blur-md p-6 lg:p-8 rounded-2xl shadow-sm border border-white/50">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
           <div>
-            <h3 className="text-xl font-bold font-plus text-blue-dark">B. RAB & Kegiatan (Nested Activity-Based)</h3>
-            <p className="text-sm text-slate-gray mt-1">Satu kegiatan bisa memuat banyak item/rincian biaya.</p>
+            <h3 className="text-xl font-bold font-plus text-blue-dark">B. RAB Usaha & Kegiatan</h3>
+            <p className="text-sm text-slate-gray mt-1">Setiap kegiatan memuat milestone, waktu, kebutuhan, dan rincian biaya usaha.</p>
           </div>
           <button onClick={addActivity} className="flex items-center gap-2 bg-gradient-to-r from-blue-main to-[#10B981] text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-md hover:shadow-lg active:scale-95 transition-all">
             <span className="material-symbols-outlined text-sm">add_box</span> Tambah Kegiatan Baru
@@ -468,16 +497,15 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
                     <div className="md:col-span-3 space-y-1.5">
                       <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Tahap (Milestone)</label>
                       <select value={act.milestone} onChange={(e) => updateActivity(actIdx, 'milestone', e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg p-2.5 text-xs font-bold text-blue-700 outline-none focus:border-blue-main focus:ring-2 focus:ring-blue-main/20 transition-all cursor-pointer">
-                        <option value="Persiapan">Persiapan Tempat Usaha</option>
-                        <option value="Penanaman">Penanaman</option>
-                        <option value="Pemeliharaan">Pemeliharaan</option>
-                        <option value="Penyelesaian">Penyelesaian & Pasca Penyelesaian</option>
+                        {MILESTONES.map((milestone) => (
+                          <option key={milestone} value={milestone}>{milestone}</option>
+                        ))}
                       </select>
                     </div>
                     
                     <div className="md:col-span-5 space-y-1.5">
                       <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Kegiatan Induk</label>
-                      <input type="text" value={act.name} onChange={(e) => updateActivity(actIdx, 'name', e.target.value)} placeholder="Nama Kegiatan (Cth: Pembajakan & Penggemburan)" className="w-full bg-white border border-slate-200 rounded-lg p-2.5 text-sm font-bold text-slate-800 outline-none focus:border-blue-main focus:ring-2 focus:ring-blue-main/20 transition-all placeholder:font-medium placeholder:text-slate-300" />
+                      <input type="text" value={act.name} onChange={(e) => updateActivity(actIdx, 'name', e.target.value)} placeholder="Nama kegiatan (cth: Pembelian bahan baku)" className="w-full bg-white border border-slate-200 rounded-lg p-2.5 text-sm font-bold text-slate-800 outline-none focus:border-blue-main focus:ring-2 focus:ring-blue-main/20 transition-all placeholder:font-medium placeholder:text-slate-300" />
                     </div>
 
                     <div className="md:col-span-4 space-y-1.5">
@@ -515,10 +543,9 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
 
                        <div className="w-full md:w-[15%] flex flex-col gap-1">
                          <select value={item.costType} onChange={(e) => updateItem(actIdx, itemIdx, 'costType', e.target.value)} className="w-full bg-blue-50 text-blue-700 border border-blue-100 rounded-lg px-2 py-2 text-xs font-bold outline-none cursor-pointer">
-                           <option value="Material">Material</option>
-                           <option value="Jasa">Jasa</option>
-                           <option value="Operasional">Operasional</option>
-                           <option value="Logistik">Logistik</option>
+                           {COST_TYPES.map((costType) => (
+                             <option key={costType} value={costType}>{costType}</option>
+                           ))}
                          </select>
                        </div>
 
@@ -577,27 +604,27 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
         </div>
       </section>
 
-      {/* C. Asumsi Penyelesaian & Simulasi Bagi Hasil */}
+      {/* C. Simulasi Omzet & Bagi Hasil */}
       <section className="bg-white/70 backdrop-blur-md p-6 lg:p-8 rounded-2xl shadow-sm border border-blue-100">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center">
             <span className="material-symbols-outlined text-blue-600">monitoring</span>
           </div>
-          <h3 className="text-xl font-bold font-plus text-blue-dark">C. Asumsi Penyelesaian & Simulasi Bagi Hasil</h3>
+          <h3 className="text-xl font-bold font-plus text-blue-dark">C. Simulasi Omzet, Profit & Bagi Hasil</h3>
         </div>
         
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Input Asumsi */}
           <div className="lg:col-span-5 space-y-6">
             <div className="bg-slate-50 p-5 rounded-xl border border-slate-200/60">
-              <h4 className="font-bold text-slate-700 text-sm mb-4">1. Estimasi Produktivitas</h4>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">Produktivitas per Hektar (Kg/Ha)</label>
-              <input type="number" min="0" value={returnSimulation.productivity} onChange={(e) => handleSimulationChange('productivity', null, Number(e.target.value))} className="w-full bg-white border border-slate-200 rounded-lg p-2 text-sm outline-none focus:border-blue-main font-semibold" placeholder="Contoh: 8000" />
-              <p className="text-[10px] text-slate-400 mt-1">Estimasi Penyelesaian: {new Intl.NumberFormat('id-ID').format((Number(formData.landArea) || 0) * (Number(returnSimulation.productivity) || 0))} Kg</p>
+              <h4 className="font-bold text-slate-700 text-sm mb-4">1. Estimasi Produk / Layanan Tersedia</h4>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Kapasitas produksi / total unit tersedia</label>
+              <input type="number" min="0" value={returnSimulation.productivity} onChange={(e) => handleSimulationChange('productivity', null, Number(e.target.value))} className="w-full bg-white border border-slate-200 rounded-lg p-2 text-sm outline-none focus:border-blue-main font-semibold" placeholder="Contoh: 1000" />
+              <p className="text-[10px] text-slate-400 mt-1">Estimasi produk tersedia: {new Intl.NumberFormat('id-ID').format(Number(returnSimulation.productivity) || 0)} unit</p>
             </div>
 
             <div className="bg-slate-50 p-5 rounded-xl border border-slate-200/60">
-              <h4 className="font-bold text-slate-700 text-sm mb-4">2. Harga Pasar (Rp/Kg)</h4>
+              <h4 className="font-bold text-slate-700 text-sm mb-4">2. Harga Jual Produk (Rp/Unit)</h4>
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
                   <span className="w-16 text-xs font-bold text-red-500">Terburuk</span>
@@ -615,7 +642,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
             </div>
 
             <div className="bg-slate-50 p-5 rounded-xl border border-slate-200/60">
-              <h4 className="font-bold text-slate-700 text-sm mb-4">3. Penyerapan Pasar (% Terjual)</h4>
+              <h4 className="font-bold text-slate-700 text-sm mb-4">3. Persentase Produk Terjual</h4>
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
                   <span className="w-16 text-xs font-bold text-red-500">Terburuk</span>
@@ -635,7 +662,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
 
           {/* Output Simulasi */}
           <div className="lg:col-span-7">
-            <h4 className="font-bold text-slate-700 text-sm mb-4">Live Calculator Skenario Penyelesaian</h4>
+            <h4 className="font-bold text-slate-700 text-sm mb-4">Live Calculator Skenario Pendapatan UMKM</h4>
             
             <div className="space-y-4">
               {[
@@ -646,14 +673,14 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
                 <div key={idx} className={`${scenario.bg} border ${scenario.border} rounded-xl p-4`}>
                   <div className="flex justify-between items-center mb-3">
                     <span className={`font-bold text-sm ${scenario.text}`}>{scenario.label}</span>
-                    <span className="text-xs font-semibold text-slate-500">{new Intl.NumberFormat('id-ID').format(scenario.data.soldKg)} Kg Terjual</span>
+                    <span className="text-xs font-semibold text-slate-500">{new Intl.NumberFormat('id-ID').format(scenario.data.soldKg)} unit terjual</span>
                   </div>
                   <div className="flex justify-between text-sm mb-1">
                      <span className="text-slate-600">Pendapatan Kotor:</span>
                      <span className="font-bold">Rp {new Intl.NumberFormat('id-ID').format(scenario.data.grossRevenue)}</span>
                   </div>
                   <div className="flex justify-between text-sm mb-1">
-                     <span className="text-slate-600">Total Modal (RAB):</span>
+                     <span className="text-slate-600">Total RAB Usaha:</span>
                      <span className="font-bold text-red-500">- Rp {new Intl.NumberFormat('id-ID').format(totalRAB)}</span>
                   </div>
                   <div className="w-full h-px bg-slate-200/60 my-2"></div>
@@ -671,7 +698,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
                          <span className="font-semibold text-slate-700">- Rp {new Intl.NumberFormat('id-ID').format(scenario.data.platformFee)}</span>
                       </div>
                       <div className="flex justify-between text-xs mb-3">
-                         <span className="text-slate-500">Profit Pengusaha ({100 - investmentTerms.profitSharing}%):</span>
+                         <span className="text-slate-500">Profit Pelaku UMKM ({100 - investmentTerms.profitSharing}%):</span>
                          <span className="font-bold text-blue-700">Rp {new Intl.NumberFormat('id-ID').format(scenario.data.farmerProfit)}</span>
                       </div>
                       
@@ -694,7 +721,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
                     </div>
                   ) : (
                     <div className="mt-2 text-xs text-red-500 font-semibold bg-red-100/50 p-2 rounded">
-                      *Risk Sharing: Modal investor tidak kembali utuh. Tidak ada profit yang dibagikan. Platform tidak mengambil fee.
+                      *Risk sharing: Tidak ada profit yang dibagikan, platform tidak mengambil fee, dan investor hanya menerima sisa dana jika tersedia.
                     </div>
                   )}
                 </div>
@@ -716,10 +743,10 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
             </div>
           </div>
           <div className="lg:col-span-2">
-            <label className="block text-sm font-semibold text-slate-gray mb-2">Bagi Hasil Penjualan Penyelesaian (Pengusaha : Investor)</label>
+            <label className="block text-sm font-semibold text-slate-gray mb-2">Profit Sharing (Pelaku UMKM : Investor)</label>
             <div className="flex items-center gap-4">
               <div className="relative w-1/2">
-                <span className="absolute left-3 top-3 text-slate-400 font-bold text-sm">Pengusaha</span>
+                <span className="absolute left-3 top-3 text-slate-400 font-bold text-sm">UMKM</span>
                 <input disabled value={100 - investmentTerms.profitSharing} className="w-full bg-slate-100 border border-slate-200/60 rounded-xl p-3 pl-16 text-sm text-slate-500 font-bold outline-none cursor-not-allowed text-right pr-8" type="number" />
                 <span className="absolute right-4 top-3 text-slate-400 font-bold text-sm">%</span>
               </div>
@@ -742,7 +769,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
                 <span className="material-symbols-outlined text-blue-main mt-0.5">payments</span>
                 <div>
                   <h4 className="text-sm font-bold text-slate-700">Skema Pengembalian Modal + Profit (Wajib)</h4>
-                  <p className="text-xs text-slate-500 mt-1">Setelah proyek selesai dan penyelesaian terjual, sistem otomatis mendistribusikan <b>Modal Awal Investor beserta Persentase Keuntungan (Profit)</b> secara bersamaan ke dompet digital (wallet) masing-masing investor melalui eksekusi Smart Contract.</p>
+                  <p className="text-xs text-slate-500 mt-1">Setelah periode usaha selesai dan omzet aktual divalidasi, sistem mendistribusikan <b>modal investor dan profit sesuai porsi bagi hasil</b> secara transparan.</p>
                 </div>
               </div>
               <div className="flex items-start gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200/60">
@@ -753,6 +780,21 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
                 </div>
                 <input type="hidden" name="returnIfFailed" value="true" />
               </div>
+            </div>
+            <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+              {[
+                "Pencairan dana berbasis milestone",
+                "Validasi laporan usaha oleh admin",
+                "Upload bukti penggunaan dana",
+                "Transparansi progress penjualan",
+                "Penjualan bertahap / bundling bila target tidak tercapai",
+                "Promosi ulang melalui marketplace internal",
+              ].map((item) => (
+                <div key={item} className="flex items-start gap-2 bg-white/70 border border-slate-200 rounded-xl px-3 py-2">
+                  <span className="material-symbols-outlined text-blue-main text-[16px] mt-0.5">check_circle</span>
+                  <span className="text-xs font-semibold text-slate-600">{item}</span>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -785,18 +827,18 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
         <section className="lg:col-span-5 bg-gradient-to-br from-slate-50 to-white p-6 rounded-2xl shadow-sm border border-slate-200">
           <h3 className="text-lg font-bold font-plus text-slate-800 mb-4 flex items-center gap-2">
             <span className="material-symbols-outlined text-amber-500">account_balance</span>
-            Total Proyek & Jaminan
+            Total Proyek & Estimasi Fee
           </h3>
           
           <div className="bg-white rounded-xl p-4 border border-slate-100 shadow-sm mb-6 space-y-3">
             <div className="flex justify-between items-center">
-              <span className="text-sm font-semibold text-slate-500">Total RAB (Target Pendanaan)</span>
+              <span className="text-sm font-semibold text-slate-500">Total RAB Usaha (Target Pendanaan)</span>
               <span className="text-lg font-extrabold text-blue-dark">
                 Rp {new Intl.NumberFormat('id-ID').format(totalRAB)}
               </span>
             </div>
             <div className="border-t border-slate-100 pt-3 flex justify-between items-center">
-              <span className="text-sm font-semibold text-slate-500">Jaminan Pengusaha (5%)</span>
+              <span className="text-sm font-semibold text-slate-500">Estimasi Fee Platform Profit (5%)</span>
               <span className="text-lg font-extrabold text-blue-main">
                 Rp {new Intl.NumberFormat('id-ID').format(minJaminan)}
               </span>
@@ -817,7 +859,7 @@ export default function CampaignForm({ isEdit = false, campaignId, initialData }
               className="w-full bg-blue-main text-white py-4 rounded-xl font-bold shadow-lg shadow-blue-main/20 hover:scale-[1.02] active:scale-95 transition-all disabled:opacity-70 disabled:hover:scale-100 disabled:bg-slate-300 disabled:shadow-none flex justify-center items-center gap-2"
             >
               {loading && <span className="material-symbols-outlined animate-spin text-sm">refresh</span>}
-              {loading ? 'Menyimpan & Submit Escrow...' : 'Submit Proyek & Bayar Jaminan'}
+              {loading ? 'Menyimpan & Submit Proyek...' : 'Submit Proyek Pendanaan'}
             </button>
           </div>
         </section>

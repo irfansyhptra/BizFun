@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { getStoredProfile, logoutAndRedirect } from "@/lib/auth/client";
 
 export default function InvestorDashboardPage() {
   const [isSidebarOpen, setSidebarOpen] = useState(false);
@@ -11,7 +12,9 @@ export default function InvestorDashboardPage() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const res = await fetch("/api/investor/dashboard");
+        const userId = getStoredProfile()?.id;
+        const query = userId ? `?userId=${encodeURIComponent(userId)}` : "";
+        const res = await fetch(`/api/investor/dashboard${query}`);
         const json = await res.json();
         if (json.success) {
           setData(json.data);
@@ -77,7 +80,7 @@ export default function InvestorDashboardPage() {
           </nav>
 
           <div className="pt-4 mt-auto">
-            <button className="w-full flex items-center justify-between gap-3 px-4 py-3 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-600 rounded-xl transition-all border border-slate-100 font-bold text-sm">
+            <button onClick={logoutAndRedirect} className="w-full flex items-center justify-between gap-3 px-4 py-3 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-600 rounded-xl transition-all border border-slate-100 font-bold text-sm">
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-[18px]">logout</span>
                 <span>Keluar</span>

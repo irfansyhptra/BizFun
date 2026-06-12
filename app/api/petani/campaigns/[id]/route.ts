@@ -67,9 +67,13 @@ export async function PUT(
       });
     }
 
-    const updateData = {
+    const updateData: Record<string, unknown> = {
       title: body.title,
       description: body.description,
+      businessCategory: body.businessCategory || body.commodity,
+      projectScale: body.projectScale || body.landArea,
+      expectedOutcome: body.expectedOutcome || body.targetHarvest,
+      ownerId: body.ownerId,
       commodity: body.commodity,
       landArea: body.landArea ? Number(body.landArea) : undefined,
       locationGPS: body.locationGPS,
@@ -81,6 +85,10 @@ export async function PUT(
       returnSimulation: body.returnSimulation,
       activities: body.activities || []
     };
+
+    if (!body.ownerId) {
+      delete updateData.ownerId;
+    }
 
     const campaign = await Campaign.findByIdAndUpdate(
       id,
@@ -155,5 +163,29 @@ export async function PATCH(
   } catch (error: any) {
     console.error('Error patching campaign status:', error);
     return NextResponse.json({ success: false, message: error.message || 'Terjadi kesalahan' }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    await dbConnect();
+
+    const { id } = await params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return NextResponse.json({ success: false, message: 'ID Proyek tidak valid' }, { status: 400 });
+    }
+
+    const campaign = await Campaign.findByIdAndDelete(id);
+    if (!campaign) {
+      return NextResponse.json({ success: false, message: 'Proyek tidak ditemukan' }, { status: 404 });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error: any) {
+    console.error('Error deleting campaign:', error);
+    return NextResponse.json({ success: false, message: error.message || 'Terjadi kesalahan saat menghapus proyek' }, { status: 500 });
   }
 }

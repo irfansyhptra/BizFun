@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { logoutAndRedirect } from "@/lib/auth/client";
 
 const NAV_ITEMS = [
   { href: "/admin", icon: "admin_panel_settings", label: "Super Admin" },
@@ -47,10 +48,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </nav>
 
         <div className="hidden md:block pt-4 mt-auto border-t border-white/40 flex-shrink-0">
-          <Link href="/" className="w-full flex items-center gap-3 px-4 py-3 text-slate-gray hover:bg-red-50 hover:text-red-500 rounded-xl transition-all duration-200 ease-in-out">
+          <button onClick={logoutAndRedirect} className="w-full flex items-center gap-3 px-4 py-3 text-slate-gray hover:bg-red-50 hover:text-red-500 rounded-xl transition-all duration-200 ease-in-out">
             <span className="material-symbols-outlined">logout</span>
             <span className="text-xs lg:text-sm">Logout</span>
-          </Link>
+          </button>
         </div>
       </aside>
 

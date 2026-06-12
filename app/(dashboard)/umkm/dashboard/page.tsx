@@ -3,9 +3,9 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 
-import ActiveProjects from "@/components/dashboard/ActiveProjects";
 import LiveUpdates from "@/components/dashboard/LiveUpdates";
 import DraftProjects from "@/components/dashboard/DraftProjects";
+import { getStoredProfile } from "@/lib/auth/client";
 
 type UmkmDashboardResponse = {
   success: boolean;
@@ -22,12 +22,17 @@ type UmkmDashboardResponse = {
 };
 
 export default function BizFunUmkmDashboard() {
-  const [isModalOpen, setIsModalOpen] = useState(false);
   const [dashboardData, setDashboardData] = useState<UmkmDashboardResponse["data"]>();
+  const [profileName, setProfileName] = useState("UMKM Owner");
 
   useEffect(() => {
     const fetchDashboardData = async () => {
-      const res = await fetch('/api/umkm/dashboard');
+      const profile = getStoredProfile();
+      const userId = profile?.id;
+      setProfileName(profile?.name || "UMKM Owner");
+
+      const query = userId ? `?userId=${encodeURIComponent(userId)}` : "";
+      const res = await fetch(`/api/umkm/dashboard${query}`);
       const json: UmkmDashboardResponse = await res.json();
       if (json.success && json.data) {
         setDashboardData(json.data);
@@ -42,15 +47,15 @@ export default function BizFunUmkmDashboard() {
       <header className="flex justify-between items-end mb-10">
         <div>
           <h2 className="text-2xl md:text-3xl font-plus font-extrabold tracking-tight text-blue-dark">UMKM Dashboard</h2>
-          <p className="text-slate-gray mt-1">Selamat datang, {dashboardData?.businessName ?? "UMKM Owner"}. Berikut performa bisnis Anda.</p>
+          <p className="text-slate-gray mt-1">Selamat datang, {dashboardData?.businessName ?? profileName}. Berikut performa bisnis Anda.</p>
         </div>
-        <button
-          onClick={() => setIsModalOpen(true)}
+        <Link
+          href="/umkm/crowdfunding"
           className="flex items-center gap-2 bg-gradient-to-r from-blue-main to-[#10B981] text-white px-6 py-3 rounded-xl font-semibold shadow-md hover:shadow-lg active:scale-95 transition-all"
         >
           <span className="material-symbols-outlined">add_circle</span>
-          Proposal Proyek Bisnis Baru
-        </button>
+          Buat Proyek Pendanaan
+        </Link>
       </header>
 
       {/* Summary Cards */}
@@ -109,53 +114,7 @@ export default function BizFunUmkmDashboard() {
 
       <DraftProjects />
 
-      {/* Additional Features */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-12">
-        <ActiveProjects />
-        <LiveUpdates />
-      </div>
-
-      {/* Modal Overlay */}
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-blue-dark/20 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-          <div className="bg-white/90 backdrop-blur-xl border border-white w-full max-w-2xl rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in duration-300">
-            <div className="px-8 py-6 border-b border-slate-gray/10 flex justify-between items-center">
-              <h3 className="text-xl font-plus font-bold text-blue-dark">Proposal Proyek Bisnis Baru</h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-gray hover:text-safety-red transition-colors">
-                <span className="material-symbols-outlined">close</span>
-              </button>
-            </div>
-            <div className="p-6 md:p-8">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                <div className="col-span-2">
-                  <label className="block text-xs font-bold text-blue-dark uppercase mb-2">Project Title</label>
-                  <input className="w-full bg-white/50 border border-white rounded-xl focus:ring-2 focus:ring-blue-main focus:outline-none py-3 px-4 shadow-inner" placeholder="e.g., Organic Avocado Expansion" type="text" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-blue-dark uppercase mb-2">Kategori Bisnis</label>
-                  <select className="w-full bg-white/50 border border-white rounded-xl focus:ring-2 focus:ring-blue-main focus:outline-none py-3 px-4 shadow-inner">
-                    <option>Kuliner</option><option>Fashion</option><option>Teknologi</option><option>Jasa</option><option>Manufaktur</option><option>Retail</option><option>Bisnis UMKM</option><option>Lainnya</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-blue-dark uppercase mb-2">Skala Proyek</label>
-                  <select className="w-full bg-white/50 border border-white rounded-xl focus:ring-2 focus:ring-blue-main focus:outline-none py-3 px-4 shadow-inner">
-                    <option>Kecil</option><option>Menengah</option><option>Besar</option>
-                  </select>
-                </div>
-                <div className="col-span-2">
-                  <label className="block text-xs font-bold text-blue-dark uppercase mb-2">Milestone Plan</label>
-                  <textarea className="w-full bg-white/50 border border-white rounded-xl focus:ring-2 focus:ring-blue-main focus:outline-none py-3 px-4 shadow-inner" placeholder="Describe major project phases..." rows={3} />
-                </div>
-              </div>
-              <div className="mt-8 flex justify-end gap-4">
-                <button onClick={() => setIsModalOpen(false)} className="px-6 py-3 font-semibold text-slate-gray hover:bg-slate-gray/10 rounded-xl transition-all">Cancel</button>
-                <button className="bg-gradient-to-r from-blue-main to-[#10B981] text-white px-8 py-3 rounded-xl font-bold shadow-md hover:shadow-lg active:scale-95 transition-all">Submit Proposal</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <LiveUpdates />
     </>
   );
 }

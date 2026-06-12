@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { logoutAndRedirect } from "@/lib/auth/client";
 
 const NAV_ITEMS = [
   { href: "/umkm/dashboard",    icon: "dashboard",             label: "Dashboard" },
@@ -55,11 +56,19 @@ export default function PetaniLayout({ children }: { children: React.ReactNode }
             );
           })}
         </nav>
+        <button
+          onClick={logoutAndRedirect}
+          aria-label="Logout"
+          title="Logout"
+          className="md:hidden flex items-center justify-center w-12 h-12 flex-shrink-0 text-slate-gray hover:bg-red-50 hover:text-red-500 rounded-xl transition-all duration-200"
+        >
+          <span className="material-symbols-outlined">logout</span>
+        </button>
 
         {/* Logout */}
         <div className="hidden md:block pt-4 mt-auto border-t border-white/40 flex-shrink-0">
           <button
-            onClick={() => alert("Logging out...")}
+            onClick={logoutAndRedirect}
             className="w-full flex items-center gap-3 px-4 py-3 text-slate-gray hover:bg-red-50 hover:text-red-500 rounded-xl transition-all duration-200 ease-in-out"
           >
             <span className="material-symbols-outlined">logout</span>

@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { motion, useScroll, useTransform, AnimatePresence } from "framer-motion";
+import { saveStoredProfile } from "@/lib/auth/client";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Role = 'pengusaha' | 'konsumen';
@@ -115,8 +115,8 @@ const COLOR: Record<string, Record<string, string>> = {
 
 // ─── Role Confirm Dialog ──────────────────────────────────────────────────────
 function RoleConfirmDialog({
-  role, onConfirm, onCancel
-}: { role: Role; onConfirm: () => void; onCancel: () => void }) {
+  role, currentRole, onConfirm, onCancel
+}: { role: Role; currentRole: Role | null; onConfirm: () => void; onCancel: () => void }) {
   const rc = ROLES[role];
   const c = COLOR[rc.accentColor];
   const roleIcons: Record<Role, string> = { pengusaha: 'UMKM', konsumen: 'shopping_basket' };
@@ -158,7 +158,7 @@ function RoleConfirmDialog({
         {/* Content */}
         <div className="p-6">
           <h3 className="text-xl font-extrabold text-slate-900 font-plus text-center mb-1">
-            Pilih sebagai {rc.roleName}?
+            {currentRole ? `Ganti ke ${rc.roleName}?` : `Pilih sebagai ${rc.roleName}?`}
           </h3>
           <p className="text-sm text-slate-500 text-center leading-relaxed mb-5">
             {roleDescs[role]}
@@ -168,7 +168,7 @@ function RoleConfirmDialog({
             <span className={`material-symbols-outlined text-[15px] ${c.text600} mt-0.5 shrink-0`}
               style={{ fontVariationSettings: "'FILL' 1" }}>info</span>
             <p className={`text-xs ${c.text700} leading-relaxed font-medium`}>
-              Setelah memilih, peran tidak dapat diubah selama proses pendaftaran ini. Pastikan pilihan Anda sudah benar.
+              Anda masih bisa membatalkan pilihan atau mengganti peran sebelum melanjutkan pendaftaran.
             </p>
           </div>
 
@@ -478,6 +478,8 @@ export default function AppHome() {
         return;
       }
 
+      saveStoredProfile(data.user);
+
       // Redirect based on role
       const role = data.user?.role?.toLowerCase();
       if (role === "umkm_owner" || role === "petani" || role === "pengusaha") {
@@ -528,7 +530,28 @@ export default function AppHome() {
     setAccountFilled(filled);
   };
 
-  useEffect(() => { setActiveKyc(null); setKycUploaded({}); }, [selectedRole]);
+  const resetKycSelection = () => {
+    setActiveKyc(null);
+    setKycUploaded({});
+    setKycFiles({});
+  };
+
+  const resetRoleSelection = () => {
+    setSelectedRole(null);
+    setPendingRole(null);
+    setShowConfirm(false);
+    resetKycSelection();
+  };
+
+  const handleRoleCardClick = (role: Role) => {
+    if (selectedRole === role) {
+      resetRoleSelection();
+      return;
+    }
+
+    setPendingRole(role);
+    setShowConfirm(true);
+  };
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 50);
@@ -540,7 +563,8 @@ export default function AppHome() {
     if (typeof window !== "undefined") {
       const urlParams = new URLSearchParams(window.location.search);
       if (urlParams.get("login") === "true") {
-        setIsLoginModalOpen(true);
+        const frame = window.requestAnimationFrame(() => setIsLoginModalOpen(true));
+        return () => window.cancelAnimationFrame(frame);
       }
     }
   }, []);
@@ -657,7 +681,11 @@ export default function AppHome() {
           {showConfirm && pendingRole && (
             <RoleConfirmDialog
               role={pendingRole}
+              currentRole={selectedRole}
               onConfirm={() => {
+                if (selectedRole !== pendingRole) {
+                  resetKycSelection();
+                }
                 setSelectedRole(pendingRole);
                 setShowConfirm(false);
                 setPendingRole(null);
@@ -765,13 +793,13 @@ export default function AppHome() {
                   Pendaftaran Ekosistem
                 </div>
                 <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 font-plus leading-tight tracking-tight mb-4">
-                  Mulai perjalanan<br />
+                  Mulai Peran Anda dalam<br />
                   <span className={`text-transparent bg-clip-text bg-linear-to-r ${c.gradFrom} ${c.gradTo}`}>
-                    agrikultur Anda
+                    Ekosistem Bisnis UMKM
                   </span>
                 </h2>
                 <p className="text-base text-slate-500 font-medium leading-relaxed">
-                  Amankan masa depan Anda dengan terhubung langsung ke sumber pertumbuhan yang berkelanjutan.
+                  Terhubung dalam platform crowdfunding dan bisnis UMKM yang mempertemukan pelaku usaha, investor, konsumen, serta produsen untuk membangun peluang usaha yang lebih transparan, inklusif, dan berkelanjutan.
                 </p>
               </div>
 
@@ -851,11 +879,10 @@ export default function AppHome() {
                     <h2 className="text-xl font-extrabold text-slate-900 font-plus mb-1">Pilih Peran Anda</h2>
                     <p className="text-slate-500 text-sm">Pilih profil yang paling menjelaskan tujuan Anda di ekosistem BizFun.</p>
                   </div>
-                  {/* Lock indicator when role is selected */}
                   {selectedRole && (
                     <div className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-bold ${c.bg50} ${c.text700} border ${c.border200}`}>
-                      <span className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }}>lock</span>
-                      Terkunci
+                      <span className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
+                      Aktif
                     </div>
                   )}
                 </div>
@@ -865,21 +892,26 @@ export default function AppHome() {
                     const rc = ROLES[r];
                     const cc = COLOR[rc.accentColor];
                     const isSelected = selectedRole === r;
-                    const isLocked = selectedRole !== null && selectedRole !== r;
+                    const hasOtherSelection = selectedRole !== null && selectedRole !== r;
 
                     return (
                       <div
                         key={r}
-                        onClick={() => {
-                          if (selectedRole !== null) return; // locked
-                          setPendingRole(r);
-                          setShowConfirm(true);
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={isSelected}
+                        onClick={() => handleRoleCardClick(r)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleRoleCardClick(r);
+                          }
                         }}
                         className={`group relative rounded-2xl overflow-hidden transition-all duration-300
                           ${isSelected
-                            ? `ring-2 ${cc.ring} shadow-xl ${cc.shadow} scale-[1.02] cursor-default`
-                            : isLocked
-                              ? 'border border-slate-200 opacity-35 cursor-not-allowed grayscale'
+                            ? `ring-2 ${cc.ring} shadow-xl ${cc.shadow} scale-[1.02] cursor-pointer`
+                            : hasOtherSelection
+                              ? 'border border-slate-200 opacity-70 hover:opacity-100 hover:border-slate-300 hover:shadow-md hover:scale-[1.01] cursor-pointer'
                               : 'border border-slate-200 hover:border-slate-300 hover:shadow-md hover:scale-[1.01] cursor-pointer'
                           }`}
                       >
@@ -898,9 +930,9 @@ export default function AppHome() {
                               <span className={`material-symbols-outlined ${cc.text600} text-[13px]`} style={{ fontVariationSettings: "'FILL' 1" }}>check</span>
                             </div>
                           )}
-                          {isLocked && (
-                            <div className="absolute inset-0 flex items-center justify-center bg-white/40">
-                              <span className="material-symbols-outlined text-slate-400 text-[22px]" style={{ fontVariationSettings: "'FILL' 1" }}>lock</span>
+                          {hasOtherSelection && (
+                            <div className="absolute top-2.5 right-2.5 px-2 py-1 rounded-full bg-white/90 text-[9px] font-bold text-slate-500 shadow-sm">
+                              Ganti
                             </div>
                           )}
                         </div>
@@ -935,12 +967,19 @@ export default function AppHome() {
                       initial={{ opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0 }}
-                      className={`mt-4 flex items-center justify-between gap-2.5 px-4 py-3 rounded-xl border text-sm font-medium ${c.strip}`}
+                      className={`mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 rounded-xl border text-sm font-medium ${c.strip}`}
                     >
                       <div className="flex items-center gap-2.5">
                         <span className={`material-symbols-outlined text-[17px] ${c.stripIcon}`} style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
-                        <span>Anda memilih sebagai <strong>{role!.roleName}</strong> — verifikasi disesuaikan untuk peran ini.</span>
+                        <span>Anda memilih sebagai <strong>{role!.roleName}</strong> — klik kartu yang sama untuk membatalkan atau pilih kartu lain untuk mengganti.</span>
                       </div>
+                      <button
+                        type="button"
+                        onClick={resetRoleSelection}
+                        className="shrink-0 self-start sm:self-auto rounded-lg border border-white/60 bg-white/70 px-3 py-1.5 text-xs font-extrabold text-slate-700 shadow-sm transition-all hover:bg-white hover:shadow"
+                      >
+                        Batalkan Pilihan
+                      </button>
                     </motion.div>
                   ) : (
                     <motion.div
@@ -1206,7 +1245,7 @@ export default function AppHome() {
                          formData.append("deliveryAddress", accountFields.address || '');
                       }
 
-                      let endpoint = selectedRole === 'pengusaha' ? '/api/auth/register/umkm' : `/api/auth/register/${selectedRole}`;
+                      const endpoint = selectedRole === 'pengusaha' ? '/api/auth/register/umkm' : `/api/auth/register/${selectedRole}`;
                       
                       const res = await fetch(endpoint, {
                           method: "POST",
@@ -1224,12 +1263,14 @@ export default function AppHome() {
                       });
                       
                       if (loginRes.ok) {
+                        const loginResult = await loginRes.json();
+                        saveStoredProfile(loginResult.user);
                         window.location.href = role!.href;
                       } else {
                         setIsLoginModalOpen(true);
                       }
-                    } catch (err: any) {
-                      alert(err.message || "Gagal terhubung.");
+                    } catch (err: unknown) {
+                      alert(err instanceof Error ? err.message : "Gagal terhubung.");
                     }
                   }}
                   disabled={!kycComplete}

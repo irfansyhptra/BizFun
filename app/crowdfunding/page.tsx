@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -8,6 +8,9 @@ type Campaign = {
   _id: string;
   title: string;
   description: string;
+  businessCategory?: string;
+  projectScale?: string;
+  expectedOutcome?: string;
   commodity: string;
   landArea: number;
   targetHarvest: string;
@@ -30,8 +33,8 @@ const STATUS_MAP = {
 };
 
 const COMMODITY_ICON: Record<string, string> = {
-  "Cabe Rawit": "🌶️", "Padi Organik": "🌾",
-  "Jagung Hibrida": "🌽", "Sayuran Hidroponik": "🥬",
+  Kuliner: "🍽️", Fashion: "👕", Kerajinan: "🧵", Jasa: "🧰", Retail: "🛒", Teknologi: "💻",
+  "Cabe Rawit": "🌶️", "Padi Organik": "🌾", "Jagung Hibrida": "🌽", "Sayuran Hidroponik": "🥬",
 };
 
 function fmtCompact(n: number) {
@@ -51,16 +54,30 @@ export default function CrowdfundingPage() {
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("all");
 
-  useEffect(() => {
+  const fetchCampaigns = useCallback((showLoading = false) => {
+    if (showLoading) setLoading(true);
     fetch("/api/crowdfunding")
       .then(r => r.json())
       .then(j => { if (j.success) setCampaigns(j.data); })
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    fetchCampaigns(true);
+
+    const interval = window.setInterval(() => fetchCampaigns(false), 15000);
+    const refreshOnFocus = () => fetchCampaigns(false);
+    window.addEventListener("focus", refreshOnFocus);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshOnFocus);
+    };
+  }, [fetchCampaigns]);
+
   const filtered = campaigns.filter(c => {
     const q = search.toLowerCase();
-    const matchSearch = c.title.toLowerCase().includes(q) || (c.commodity || "").toLowerCase().includes(q);
+    const matchSearch = c.title.toLowerCase().includes(q) || (c.businessCategory || c.commodity || "").toLowerCase().includes(q);
     const matchStatus = filterStatus === "all" || c.status === filterStatus;
     return matchSearch && matchStatus;
   });
@@ -227,7 +244,8 @@ export default function CrowdfundingPage() {
             {filtered.map(c => {
               const pct = progress(c);
               const st = STATUS_MAP[c.status] || STATUS_MAP.Funding;
-              const icon = COMMODITY_ICON[c.commodity] || "🌿";
+              const category = c.businessCategory || c.commodity || "UMKM";
+              const icon = COMMODITY_ICON[category] || "🏪";
               const dl = daysLeft(c.investmentTerms?.fundingDeadline);
 
               return (
@@ -270,7 +288,7 @@ export default function CrowdfundingPage() {
                   <div className="px-3 pb-3 flex flex-col flex-1">
                     {/* Commodity tag */}
                     <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full w-fit mb-2">
-                      {icon} {c.commodity || "Umum"}
+                      {icon} {category}
                     </span>
 
                     <h3 className="text-base font-bold text-blue-dark leading-snug group-hover:text-blue-main transition-colors line-clamp-2 mb-1">
@@ -299,13 +317,13 @@ export default function CrowdfundingPage() {
                     {/* Stats row */}
                     <div className="flex items-center gap-3 text-xs text-slate-500 mb-4">
                       <span className="flex items-center gap-1">
-                        <span className="material-symbols-outlined text-[14px] text-blue-main">landscape</span>
-                        {c.landArea} Ha
+                        <span className="material-symbols-outlined text-[14px] text-blue-main">inventory_2</span>
+                        {c.projectScale || `${c.landArea || 0} unit`}
                       </span>
                       <span className="w-px h-3 bg-slate-200" />
                       <span className="flex items-center gap-1">
                         <span className="material-symbols-outlined text-[14px] text-blue-main">pie_chart</span>
-                        {c.investmentTerms?.profitSharing ?? "—"}% ROI
+                        {c.investmentTerms?.profitSharing ?? "—"}% bagi hasil
                       </span>
                       <span className="w-px h-3 bg-slate-200" />
                       <span className="flex items-center gap-1">
@@ -320,7 +338,7 @@ export default function CrowdfundingPage() {
                           PT
                         </div>
                         <div>
-                          <p className="text-[11px] font-bold text-slate-700">Pengusaha Terverifikasi</p>
+                          <p className="text-[11px] font-bold text-slate-700">Pelaku UMKM Terverifikasi</p>
                           <div className="flex items-center text-[10px] text-amber-500 font-medium">
                             <span className="material-symbols-outlined text-[12px] mr-0.5" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
                             Terverifikasi BizFun

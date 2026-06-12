@@ -9,6 +9,8 @@ import { TransactionService } from "@/lib/services/transaction.service";
 
 const SHIPPING_FEE = 15000;
 const PLATFORM_FEE = 0;
+const MIDTRANS_MAX_GROSS_AMOUNT = 99_999_999_999;
+const currencyFormatter = new Intl.NumberFormat("id-ID");
 
 export class CheckoutError extends Error {
     statusCode: number;
@@ -140,6 +142,18 @@ export async function createMarketplaceCheckout(input: MarketplaceCheckoutInput)
         };
     });
 
+    const subtotalAmount = orderProducts.reduce(
+        (total, item) => total + item.price * item.quantity,
+        0
+    );
+    const totalAmount = subtotalAmount + SHIPPING_FEE + PLATFORM_FEE;
+    if (totalAmount > MIDTRANS_MAX_GROSS_AMOUNT) {
+        throw new CheckoutError(
+            `Total pembayaran melebihi batas Midtrans Rp ${currencyFormatter.format(MIDTRANS_MAX_GROSS_AMOUNT)}. Kurangi jumlah produk atau hubungi admin untuk pembayaran manual.`,
+            400
+        );
+    }
+
     const reservedItems: Array<{ productId: mongoose.Types.ObjectId; quantity: number }> = [];
 
     try {
@@ -167,11 +181,6 @@ export async function createMarketplaceCheckout(input: MarketplaceCheckoutInput)
         throw error;
     }
 
-    const subtotalAmount = orderProducts.reduce(
-        (total, item) => total + item.price * item.quantity,
-        0
-    );
-    const totalAmount = subtotalAmount + SHIPPING_FEE + PLATFORM_FEE;
     const orderNumber = generateOrderNumber();
 
     let order: IOrder | null = null;

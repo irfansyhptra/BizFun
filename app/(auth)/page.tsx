@@ -177,12 +177,12 @@ export default function RegisterPage() {
 
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                         <div className={styles.formGroup}>
-                                            <label htmlFor="commodity">Komoditas Utama (Fokus Penanaman)</label>
-                                            <input id="commodity" name="commodity" type="text" className={styles.input} placeholder="Contoh: Padi, Kopi Arabika, Tomat" required />
+                                            <label htmlFor="commodity">Produk / Layanan Utama UMKM</label>
+                                            <input id="commodity" name="commodity" type="text" className={styles.input} placeholder="Contoh: Kuliner, Fashion, Jasa Digital" required />
                                         </div>
                                         <div className={styles.formGroup}>
-                                            <label htmlFor="area">Luas Tempat Usaha Produktif (Hektar/m²)</label>
-                                            <input id="area" name="area" type="number" step="0.01" className={styles.input} placeholder="Contoh: 2.5 Hektar" required />
+                                            <label htmlFor="area">Kapasitas / Skala Usaha Produktif</label>
+                                            <input id="area" name="area" type="number" step="0.01" className={styles.input} placeholder="Contoh: 1000 unit per bulan" required />
                                         </div>
                                     </div>
 

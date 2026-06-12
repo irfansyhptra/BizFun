@@ -47,6 +47,7 @@ export const createTransaction = async (params: {
     firstName: string;
     email: string;
 }) => {
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://freshchain.vercel.app';
     const parameter = {
         transaction_details: {
             order_id: params.orderId,
@@ -57,7 +58,7 @@ export const createTransaction = async (params: {
             email: params.email
         },
         callbacks: {
-            finish: `${process.env.NEXT_PUBLIC_APP_URL || 'https://freshchain.vercel.app'}/payment/finish`
+            finish: `${appUrl}/payment/finish?order_id=${encodeURIComponent(params.orderId)}`
         }
     };
 

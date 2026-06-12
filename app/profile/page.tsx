@@ -2,23 +2,32 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { getStoredProfile, logoutAndRedirect, saveStoredProfile } from "@/lib/auth/client";
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState({
-    name: "Pengguna Default",
-    phone: "081234567890",
-    email: "pengguna@freshchain.id",
-    address: "Jl. Merdeka No. 123, Kecamatan Sukamaju, Kota Jakarta Selatan, 12345"
+    name: "",
+    phone: "",
+    email: "",
+    address: ""
   });
 
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    // Load profile from local storage if exists
-    const savedProfile = localStorage.getItem("freshchain_profile");
+    const savedProfile = getStoredProfile();
     if (savedProfile) {
-      setProfile(JSON.parse(savedProfile));
+      const frame = window.requestAnimationFrame(() => {
+        setProfile({
+          name: savedProfile.name,
+          phone: savedProfile.phone,
+          email: savedProfile.email,
+          address: savedProfile.address,
+        });
+      });
+
+      return () => window.cancelAnimationFrame(frame);
     }
   }, []);
 
@@ -34,7 +43,8 @@ export default function ProfilePage() {
     setIsSaving(true);
     // Simulate API call
     setTimeout(() => {
-      localStorage.setItem("freshchain_profile", JSON.stringify(profile));
+      const savedProfile = getStoredProfile();
+      saveStoredProfile({ ...savedProfile, ...profile });
       setIsEditing(false);
       setIsSaving(false);
       alert("Profil berhasil diperbarui. Alamat ini akan digunakan untuk pengiriman.");
@@ -82,8 +92,17 @@ export default function ProfilePage() {
               <span>Saldo</span>
             </button>
             <Link href="/profile" className="w-10 h-10 rounded-full border-2 border-blue-main shadow-sm overflow-hidden hover:ring-2 hover:ring-blue-main transition-all">
-              <img src="https://ui-avatars.com/api/?name=User&background=10B981&color=fff" alt="Avatar" className="w-full h-full object-cover" />
+              <img src={`https://ui-avatars.com/api/?name=${encodeURIComponent(profile.name || "User")}&background=10B981&color=fff`} alt="Avatar" className="w-full h-full object-cover" />
             </Link>
+            <button
+              onClick={logoutAndRedirect}
+              aria-label="Keluar"
+              title="Keluar"
+              className="inline-flex items-center justify-center sm:justify-start gap-1.5 w-10 sm:w-auto h-10 sm:h-auto text-sm font-semibold text-slate-500 hover:text-rose-600 bg-white border border-slate-200/70 sm:px-4 sm:py-2.5 rounded-xl hover:bg-rose-50 hover:border-rose-100 transition-colors shadow-sm"
+            >
+              <span className="material-symbols-outlined text-[18px]">logout</span>
+              <span className="hidden sm:inline">Keluar</span>
+            </button>
           </div>
         </div>
       </header>
@@ -93,11 +112,11 @@ export default function ProfilePage() {
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 mb-8 border-b border-slate-100 pb-8">
             <div className="flex items-center gap-6">
               <div className="w-24 h-24 rounded-full border-4 border-white shadow-md overflow-hidden bg-blue-100 shrink-0">
-                <img src="https://ui-avatars.com/api/?name=User&background=10B981&color=fff" alt="Profile" className="w-full h-full object-cover" />
+                <img src={`https://ui-avatars.com/api/?name=${encodeURIComponent(profile.name || "User")}&background=10B981&color=fff`} alt="Profile" className="w-full h-full object-cover" />
               </div>
               <div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-blue-dark font-plus">{profile.name}</h1>
-                <p className="text-slate-500 font-medium mt-1">{profile.email}</p>
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-blue-dark font-plus">{profile.name || "Profil Pengguna"}</h1>
+                <p className="text-slate-500 font-medium mt-1">{profile.email || "Email belum tersedia"}</p>
                 <div className="inline-flex items-center gap-1.5 mt-2 px-3 py-1 bg-blue-50 text-blue-700 text-xs font-bold rounded-full">
                    <span className="material-symbols-outlined text-[14px]">verified_user</span>
                    Akun Terverifikasi

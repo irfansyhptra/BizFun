@@ -3,10 +3,13 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { getStoredProfile } from "@/lib/auth/client";
 
 type DraftCampaign = {
   _id: string;
   title: string;
+  businessCategory?: string;
+  projectScale?: string;
   commodity: string;
   landArea: number;
   targetAmount: number;
@@ -21,6 +24,12 @@ type DraftCampaign = {
 };
 
 const COMMODITY_COLORS: Record<string, { bg: string; text: string; icon: string }> = {
+  "Kuliner":           { bg: "bg-orange-50", text: "text-orange-600", icon: "🍽️" },
+  "Fashion":           { bg: "bg-violet-50", text: "text-violet-600", icon: "👕" },
+  "Kerajinan":         { bg: "bg-pink-50",   text: "text-pink-600",   icon: "🧵" },
+  "Jasa":              { bg: "bg-sky-50",    text: "text-sky-600",    icon: "🧰" },
+  "Retail":            { bg: "bg-blue-50",   text: "text-blue-600",   icon: "🛒" },
+  "Teknologi":         { bg: "bg-slate-50",  text: "text-slate-600",  icon: "💻" },
   "Cabe Rawit":         { bg: "bg-red-50",    text: "text-red-600",    icon: "🌶️" },
   "Padi Organik":       { bg: "bg-amber-50",  text: "text-amber-600",  icon: "🌾" },
   "Jagung Hibrida":     { bg: "bg-yellow-50", text: "text-yellow-600", icon: "🌽" },
@@ -67,7 +76,9 @@ export default function DraftProjects() {
   useEffect(() => {
     const fetchDrafts = async () => {
       try {
-        const res = await fetch('/api/umkm/campaigns/drafts');
+        const ownerId = getStoredProfile()?.id;
+        const query = ownerId ? `?ownerId=${encodeURIComponent(ownerId)}` : "";
+        const res = await fetch(`/api/umkm/campaigns/drafts${query}`);
         const json = await res.json();
         if (json.success) {
           setDrafts(json.data);
@@ -159,7 +170,8 @@ export default function DraftProjects() {
       {/* Card Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
         {drafts.map((draft) => {
-          const commodity = COMMODITY_COLORS[draft.commodity] || { bg: "bg-slate-50", text: "text-slate-600", icon: "🌿" };
+          const category = draft.businessCategory || draft.commodity || "UMKM";
+          const commodity = COMMODITY_COLORS[category] || { bg: "bg-slate-50", text: "text-slate-600", icon: "🏪" };
           const hasBanner = !!draft.bannerUrl;
 
           return (
@@ -203,7 +215,7 @@ export default function DraftProjects() {
               <div className="p-4 flex flex-col flex-1">
                 {/* Commodity Tag */}
                 <span className={`inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full w-fit mb-2 ${commodity.bg} ${commodity.text}`}>
-                  {commodity.icon} {draft.commodity || "Umum"}
+                  {commodity.icon} {category}
                 </span>
 
                 {/* Title */}
@@ -214,8 +226,8 @@ export default function DraftProjects() {
                 {/* Stats Row */}
                 <div className="grid grid-cols-2 gap-2 mb-4">
                   <div className="bg-slate-50 rounded-xl p-2.5 text-center">
-                    <div className="text-[10px] font-semibold text-slate-400 mb-0.5 uppercase">Luas Tempat Usaha</div>
-                    <div className="text-sm font-extrabold text-slate-700">{draft.landArea || "—"} <span className="font-medium text-slate-400">Ha</span></div>
+                    <div className="text-[10px] font-semibold text-slate-400 mb-0.5 uppercase">Skala Usaha</div>
+                    <div className="text-sm font-extrabold text-slate-700">{draft.projectScale || `${draft.landArea || "—"} unit`}</div>
                   </div>
                   <div className="bg-blue-50 rounded-xl p-2.5 text-center">
                     <div className="text-[10px] font-semibold text-blue-400 mb-0.5 uppercase">Target Dana</div>

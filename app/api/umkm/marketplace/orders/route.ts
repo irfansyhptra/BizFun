@@ -3,13 +3,19 @@ import dbConnect from "@/lib/mongodb/client";
 import { Product } from "@/lib/models/Product";
 import { User } from "@/lib/models/User";
 import { TransactionService } from "@/lib/services/transaction.service";
+import mongoose from "mongoose";
 
 const getErrorMessage = (error: unknown) => (
   error instanceof Error ? error.message : "Terjadi kesalahan"
 );
 
-async function getActiveFarmerId() {
-  const user = await User.findOne({ role: "Petani" }).sort({ createdAt: -1 }).lean();
+async function getActiveUmkmOwnerId(ownerId?: string | null) {
+  if (ownerId && mongoose.Types.ObjectId.isValid(ownerId)) {
+    const user = await User.findById(ownerId).lean();
+    if (user) return user._id?.toString();
+  }
+
+  const user = await User.findOne({ role: { $in: ["UMKM_Owner", "Petani"] } }).sort({ createdAt: -1 }).lean();
   return user?._id?.toString();
 }
 
@@ -18,8 +24,9 @@ export async function GET(request: Request) {
     await dbConnect();
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status") || undefined;
+    const ownerId = searchParams.get("ownerId");
 
-    const farmerId = await getActiveFarmerId();
+    const farmerId = await getActiveUmkmOwnerId(ownerId);
     if (!farmerId) {
       return NextResponse.json({ success: true, data: [], stats: { total: 0, pending: 0, packed: 0, shipped: 0 } });
     }

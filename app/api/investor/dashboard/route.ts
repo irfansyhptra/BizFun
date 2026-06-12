@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getInvestorDashboardData } from '@/lib/services/investor-dashboard.service';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const data = await getInvestorDashboardData();
+    const { searchParams } = new URL(request.url);
+    const data = await getInvestorDashboardData(searchParams.get("userId"));
 
     if (!data) {
       return NextResponse.json({ success: false, message: 'Data investor tidak ditemukan' }, { status: 404 });

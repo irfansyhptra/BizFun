@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
 
 import ActiveProjects from "@/components/dashboard/ActiveProjects";
 import LiveUpdates from "@/components/dashboard/LiveUpdates";
 import DraftProjects from "@/components/dashboard/DraftProjects";
+import { getStoredProfile } from "@/lib/auth/client";
 
 type FarmerDashboardResponse = {
   success: boolean;
@@ -24,10 +24,16 @@ type FarmerDashboardResponse = {
 export default function BizFunFarmerDashboard() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [dashboardData, setDashboardData] = useState<FarmerDashboardResponse["data"]>();
+  const [profileName, setProfileName] = useState("Pengusaha");
 
   useEffect(() => {
     const fetchDashboardData = async () => {
-      const res = await fetch('/api/umkm/dashboard');
+      const profile = getStoredProfile();
+      const userId = profile?.id;
+      setProfileName(profile?.name || "Pengusaha");
+
+      const query = userId ? `?userId=${encodeURIComponent(userId)}` : "";
+      const res = await fetch(`/api/umkm/dashboard${query}`);
       const json: FarmerDashboardResponse = await res.json();
       if (json.success && json.data) {
         setDashboardData(json.data);
@@ -42,7 +48,7 @@ export default function BizFunFarmerDashboard() {
       <header className="flex justify-between items-end mb-10">
         <div>
           <h2 className="text-2xl md:text-3xl font-plus font-extrabold tracking-tight text-blue-dark">Pengusaha Dashboard</h2>
-          <p className="text-slate-gray mt-1">Welcome back, {dashboardData?.organizationName ?? "Pengusaha"}. Here is your bisnis&apos;s performance.</p>
+          <p className="text-slate-gray mt-1">Welcome back, {dashboardData?.organizationName ?? profileName}. Here is your bisnis&apos;s performance.</p>
         </div>
         <button
           onClick={() => setIsModalOpen(true)}

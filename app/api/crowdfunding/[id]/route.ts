@@ -19,16 +19,18 @@ export async function GET(
     const campaign = await Campaign.findOne({
       _id: id,
       status: { $in: ['Funding', 'In_Progress', 'Completed', 'Draft'] }
-    }).populate('farmerId', 'name organizationName');
+    })
+      .populate('ownerId', 'name email')
+      .populate('farmerId', 'name organizationName');
 
     if (!campaign) {
       return NextResponse.json({ success: false, message: 'Proyek tidak ditemukan' }, { status: 404 });
     }
 
     return NextResponse.json({ success: true, data: campaign });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json(
-      { success: false, message: error.message || 'Terjadi kesalahan' },
+      { success: false, message: error instanceof Error ? error.message : 'Terjadi kesalahan' },
       { status: 500 }
     );
   }
